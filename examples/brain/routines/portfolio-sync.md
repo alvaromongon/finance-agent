@@ -6,15 +6,19 @@ integrates with no broker: it cannot know that an order filled or a stop was hit
 your broker is older than `PORTFOLIO_STALE_DAYS`, and the heartbeat digest names it. This guide is what that
 warning points to. You can follow it by hand, or
 hand it to a Claude Code session as its instructions. The file format is
-[`docs/input-format.md`](https://github.com/alvaromongon/finance-agent/blob/main/docs/input-format.md#portfoliomd).
+[`docs/input-format.md`](https://github.com/alvaromongon/finance-agent/blob/main/docs/input-format.md#inboxyaml).
 
 ## Before you start: the store
 
-The first `npm run inbox:ingest` makes the engine's own store (`state/portfolio.json`), from a `deposit` batch (the first
-deposit of a currency creates its [silo](https://github.com/alvaromongon/finance-agent/blob/main/docs/glossary.md#silo): `inbox/2026-09-01-start.yaml` of this example) or from an old `portfolio.md`, which must
-read whole (a row that does not read is refused, not dropped). From then on **`portfolio.md` is a view the engine
-generates, overwritten at every change: never edit it**, not its cash, not `last_manual_sync`, not a stop, not
-`Lots`. Everything below changes the store. An account is **stale** until you send a `snapshot` of it, and again when its
+Your portfolio is the engine's own store (`state/portfolio.json`), and it starts from a batch in `inbox/`: the first
+`deposit` of a currency creates its [silo](https://github.com/alvaromongon/finance-agent/blob/main/docs/glossary.md#silo),
+and `npm run inbox:ingest` makes the store from it (`inbox/2026-09-01-start.yaml` of this example is such a batch). To
+start from a portfolio you already hold, write the cash you started with as a `deposit` dated on or before your first buy,
+then each buy with its own date and price, each stop with a `set_stop`, and a `snapshot` last. There is no other way to start
+one, and no file to write by hand.
+
+`portfolio.md` is a view the engine generates from the store and overwrites at every change: **never edit it**, nothing
+reads it. Everything below changes the store. An account is **stale** until you send a `snapshot` of it, and again when its
 latest one is older than `PORTFOLIO_STALE_DAYS`: trades and deposits do not make it fresh, only comparing it with your
 broker does.
 
@@ -109,7 +113,7 @@ the heartbeat names it in every digest until you answer it: write a new batch th
 give it up with a `discard` command (`file: <file>`). The file stays in `rejected/` as the audit trail.
 
 Money you moved between your bank and the broker is a `deposit` or a `withdrawal` command: `amount` with its currency,
-which names the silo. It has no date: the line of the log is of the day the batch is applied. A withdrawal is refused if
+which names the silo. A deposit may carry a `date` (`YYYY-MM-DD`; without it the line of the log is of the day the batch is applied), a withdrawal takes none. A withdrawal is refused if
 it exceeds the available cash. The first deposit of a currency creates its silo.
 
 ```yaml

@@ -27,7 +27,7 @@ repository holds none of them between runs. A file that lingers is work not done
 | Report files of the emails not sent (see below)                      | With email off, each message as a Markdown file                                                                                                                             | The Monday briefing, if the name starts with a date (last 30 days); otherwise nobody: you read them        |
 | `logs/decisions-evaluation.md`, `.svg`, `logs/screening-outcomes.md` | Reports, regenerated on each run: never archive them                                                                                                                        | The Monday briefing reads `decisions-evaluation.md`                                                        |
 
-Nothing deletes a `logs/pending/` file, and you must not delete one by hand: an escalation is open while its file exists and the store does not list it closed, so deleting an open one removes it from every digest with no command. Close it with a `resolve` batch in `inbox/` (see [input-format](input-format.md)); the file then stays as the record, grows with the other logs and is archived like them (only once closed).
+Nothing deletes a `logs/pending/` file, and you must not delete one by hand: an escalation is open while its file exists and the store does not list it closed, so deleting an open one removes it from every digest with no command. Close it with a `resolve` batch in `inbox/` (see [input-format](input-format.md)); the file then stays as the record, grows with the other logs and is archived like them, only once closed (see _Archiving old logs_; `pending:list` prints the ones still open).
 
 ## Report files written when email is off
 
@@ -53,7 +53,8 @@ overwrite: if a file of the same name is already in `$DEST` they stop before mov
 `mv -n` would refuse it anyway).
 
 Move only what you reviewed, never a whole glob: list the candidates, drop from the list the latest
-log of every ticker you still follow, and put what is left in `FILES`. The expansions are quoted,
+log of every ticker you still follow, and put what is left in `FILES`. A closed `logs/pending/` file goes the same way
+(list `logs/pending/*.md` and drop every escalation `pending:list` still prints: an open one is never moved). The expansions are quoted,
 so the same lines work in bash and in zsh (an unquoted glob in `git rm --cached` makes zsh stop
 with "no matches found" once the files have moved):
 

@@ -35,9 +35,12 @@ and report if one is missing.
 | `REFERENCE_TICKER_EUR`, `REFERENCE_TICKER_USD` | The silo benchmark ETFs, as in the [configuration](../README.md#configuration-step-by-step).                                                  |
 | `ENGINE_REF`                                   | The engine tag to install, for example `v0.2.0` (used by the hook below).                                                                     |
 | `ENGINE_DIR`                                   | Where the hook installs the engine; the prompts run their commands from there.                                                                |
+| `ACCOUNT_ENV`                                  | `real` or `paper` (optional): drives only the advisory two-month rule warning on a BUY.                                                       |
 
 Leave the SMTP variables and `ANTHROPIC_API_KEY` out: neither is used in this runner. The other
-variables in [`.env.example`](../.env.example) keep their defaults.
+variables in [`.env.example`](../.env.example) keep their defaults. `ACCOUNT_ENV` only matters for the
+[two-month rule](glossary.md#two-month-rule) warning that `pending:record` adds to a BUY it records. The reusable workflows do
+not pass `ACCOUNT_ENV` yet, so the heartbeat and the Monday briefing they run do not warn about it.
 
 The email relay is required: with `MAIL_TRANSPORT=outbox` nothing leaves the routine, so install
 [`email-relay.yml`](../examples/workflows/email-relay.yml) with its SMTP variables and secret.

@@ -62,7 +62,7 @@ In GitHub Actions they come from repository variables and secrets.
 
 1. **Data directory.** Copy [`examples/brain/`](examples/brain) to your own repository and set `VAULT_PROJECT_DIR` to it. Fill in:
    - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#stateportfoliojson)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
-   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#stateportfoliojson));
+   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#the-watchlist-in-the-store));
    - `screening-universe.md` and the theses, which you keep editing by hand.
    - The configuration files (`strategies/base.md`, `portfolio-policy.md`, `screening-universe.md` and the `routines/` prompts) are validated each time a run reads them: the engine keeps the last valid version in `state/config/`, runs on it while a file you edited does not validate, and says so in every heartbeat digest and in the Monday briefing email ([the files](docs/input-format.md#configuration-files), [last valid configuration](docs/glossary.md#last-valid-configuration)).
 
@@ -80,7 +80,7 @@ In GitHub Actions they come from repository variables and secrets.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:
    - `BROKER_FRACTIONAL_SHARES`;
    - `BROKER_MIN_ORDER_VALUE`.
-7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the two-month rule warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable.
+7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the [two-month rule](docs/glossary.md#two-month-rule) warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable.
 8. **Check connectivity.** `npm run smoke-test` checks Yahoo Finance and, if a key is set, Anthropic, without touching your data or sending email.
 
 ### Scheduling from your data repository
@@ -157,10 +157,11 @@ runners are possible, for example Claude Code routines with `handoff` (below).
 
 ##### The engine's stop proposals
 
-A stop the engine proposes (`ADJUST_STOP`, from the heartbeat, `pending:resolve` or the Monday briefing) is never
+A stop the engine proposes (`ADJUST_STOP`, from the heartbeat, `pending:record` or the Monday briefing) is never
 written into the state by the flow that proposes it: it drops a new batch file in `inbox/` with a `set_stop` command per
-proposal (`<date>-heartbeat-eur-stops.yaml`, [format](docs/input-format.md#inboxyaml)), and `inbox:ingest` applies it
-like yours. The alert and the digests say so; placing the stop at your broker is still your job. That is why the heartbeat
+proposal (`<date>-heartbeat-eur-stops.yaml`), and `inbox:ingest` applies it like yours, under the stop contract of
+[the input format](docs/input-format.md#inboxyaml). The alert and the digests say so; placing the stop at your broker is
+still your job. That is why the heartbeat
 and briefing examples commit `inbox/`. Whether the engine's batch waits for you or is applied by the daily run of
 `inbox.yml` is your workflow's choice: delete its `schedule` trigger (a push made with the default `GITHUB_TOKEN` starts
 no workflow) to apply only what you run yourself. A proposal already waiting in `inbox/` is not dropped twice.
@@ -217,7 +218,7 @@ recording anything ([ADR-0004](docs/decisions/0004-handoff-mode-for-the-reasoner
 | Weekly screening      | `screening:prepare`, `screening:resolve`, `screening:summarize` |
 
 `pending:record` records the answer (decision log and email) and closes nothing: a [pending escalation](docs/glossary.md#pending-escalation) stays in every
-digest until a `resolve` command in `inbox/` closes it ([input format](docs/input-format.md#inbox),
+digest until a `resolve` command in `inbox/` closes it ([input format](docs/input-format.md#inboxyaml),
 [flow](docs/flows.md#resolve-a-pending-escalation)).
 
 The system prompts live in your brain, under `routines/`.

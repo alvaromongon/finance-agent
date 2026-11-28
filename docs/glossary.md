@@ -66,8 +66,8 @@ candidates: whether the ranking adds anything over chance.
 
 ### Brain
 
-The data directory the user owns — portfolio, watchlist, theses, policy, logs — as versioned
-Markdown files with YAML frontmatter, kept in the user's own repository (`VAULT_PROJECT_DIR`).
+The data directory the user owns — the inbox, the engine's state, watchlist, theses, policy, logs — as versioned
+files (Markdown with YAML frontmatter, JSON and YAML), kept in the user's own repository (`VAULT_PROJECT_DIR`).
 The engine keeps no database: it reads and writes these files, and they never live in the public
 engine repository. `examples/brain` is a fictitious one.
 
@@ -102,9 +102,10 @@ batch that depends on it fails its own validation.
 A signal that was [escalated](#escalation) in `handoff` mode and that no one has closed. The engine leaves it as a file
 in `logs/pending/` (its id is the file name without `.md`, such as `2026-11-20-xom`) for the [reasoner](#reasoner-api-and-handoff).
 It stays open, and is named in every digest of the [heartbeat](#heartbeat), until a `resolve` [command](#command) closes it
-as `resolved` (answered) or `discarded` (given up). A command is the only way to close it: the file is never edited or
-deleted, and the store remembers what was closed with the hash of the file, so a new signal written later under the same
-name is open again.
+as `resolved` (answered) or `discarded` (given up). A command is the only way to close it. The file stays in
+`logs/pending/` as the record, closed or not: the engine never edits or deletes it, nobody deletes an open one by hand, and
+a closed one can be archived like the other logs. The store remembers what was closed with the hash of the file, so a new
+signal written later under the same name is open again.
 
 ### Conversion
 
@@ -144,9 +145,11 @@ automatic, it edits no batch and no line of the log, and every run writes a `rep
 
 ### Last valid configuration
 
-The copy of a [configuration file](input-format.md#configuration-files) (the strategy, the portfolio policy, the screening
-universe or a prompt) that the engine last found valid, kept in `state/config/<file>`, written only by the engine and committed
-with the rest of the state (#142). When the file the owner edits stops validating, the engine runs on this copy: a bad edit never
+The copy of a configuration file that the engine last found valid, kept in `state/config/<file>`, written only by the engine
+and committed with the rest of the state (#142). The configuration files are the ones the owner keeps by hand and the engine
+validates each time a run reads them: the strategy (`strategies/base.md`, whose `version` is the rules version), the portfolio
+policy (`portfolio-policy.md`), the screening universe (`screening-universe.md`) and the prompts of the `routines/` folder
+(the Monday briefing, the weekly screening and the reasoner's instructions for a signal). When the file the owner edits stops validating, the engine runs on this copy: a bad edit never
 stops risk watch. Every [heartbeat](#heartbeat) digest and the Monday briefing email warn, with every error (file, field, reason),
 until the first run after a valid edit. Until a file has validated once (the first run) there is no copy, and what needs the file
 refuses with the errors.
@@ -163,9 +166,7 @@ trades and a recent snapshot is not stale. The [heartbeat](#heartbeat) names a s
 The price at which a position is closed to cap its loss. A position has one stop, set or moved by the
 `set_stop` [command](#command) and removed by `clear_stop`; a buy never changes it. The stop a lot starts
 with is its initial stop, the base of [R](#r). A position without a stop is named in every digest, since
-risk watch cannot protect it. A stop the engine proposes (`ADJUST_STOP`) is never written into the state by the flow
-that proposes it: it drops a `set_stop` in the [inbox](#inbox), as the owner would, and placing the stop at the broker
-is the owner's job.
+risk watch cannot protect it. Placing the stop at the broker is the owner's job.
 
 ### Silo
 
@@ -335,3 +336,11 @@ an amount of 0 and cannot be sold.
 
 The version of the trading rules stamped on every decision, so results can be split by the rules
 that produced them.
+
+### Two-month rule
+
+A tax rule for accounts with real money: buying back a security within two months of selling it at a loss defers that loss.
+The engine only warns, and only when the environment variable `ACCOUNT_ENV` is `real`: when it records a buy
+recommendation of a ticker that has an [exit](#lot) at a loss in the previous two months, it adds a note to the log and to
+the alert email saying until when the loss is deferred. It blocks nothing and is advisory: the owner's own buys are not
+checked.
