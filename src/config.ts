@@ -65,7 +65,20 @@ function optionalNumber(name: string, fallback: string): number {
   return n;
 }
 
+/** The environments of the account the engine works for: real money, or a paper account. */
+export const ACCOUNT_ENVS = ["real", "paper"] as const;
+export type AccountEnv = (typeof ACCOUNT_ENVS)[number];
+
 export const config = {
+  // `real` or `paper`; none when `ACCOUNT_ENV` is not set. Read on use. Any other value is refused, naming the variable.
+  accountEnv: (): AccountEnv | undefined => {
+    const v = optionalNoDefault("ACCOUNT_ENV")?.trim();
+    if (v === undefined) return undefined;
+    if (!(ACCOUNT_ENVS as readonly string[]).includes(v)) {
+      throw new Error(`Environment variable ACCOUNT_ENV="${v}" is invalid (values: ${ACCOUNT_ENVS.join(" | ")})`);
+    }
+    return v as AccountEnv;
+  },
   marketData: {
     // Market price provider. Change it here + GitHub Secrets to switch the
     // source without touching business logic.

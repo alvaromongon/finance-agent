@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { lotsSection } from "./fixtures/lots.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -31,26 +30,6 @@ watchlist:
     thesis: "t"
 \`\`\`
 `;
-
-const portfolioMd = (positions: string[]) => `---
-schema_version: 2
-last_manual_sync: 2026-09-10T18:00:00Z
-account_env: demo
----
-
-## USD — Cash
-
-| Item | Value |
-|---|---|
-| Available cash | 1000.00 |
-
-## USD — Positions
-
-| Ticker | Volume | Avg price | Current price | P/L | Stop loss |
-|---|---|---|---|---|---|
-${positions.join("\n")}
-
-${lotsSection("USD")}`;
 
 const UNIVERSE_MD = `---
 schema_version: 1
@@ -134,7 +113,6 @@ const decisionLine = (over: Record<string, unknown>) =>
 describe("tickers at every boundary", () => {
   let vaultDir: string;
   let vaultIo: typeof import("../vault-io.js");
-  let store: typeof import("../portfolio-store.js");
   let weekly: typeof import("../weekly-screening.js");
   const path = (...parts: string[]) => join(vaultDir, ...parts);
   const warnings: string[] = [];
@@ -143,7 +121,6 @@ describe("tickers at every boundary", () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-ticker-boundaries-"));
     process.env.VAULT_PROJECT_DIR = vaultDir;
     vaultIo = await import("../vault-io.js");
-    store = await import("../portfolio-store.js");
     weekly = await import("../weekly-screening.js");
   });
 
@@ -165,7 +142,7 @@ describe("tickers at every boundary", () => {
   const quiet = () => mock.restoreAll();
 
   describe("a value that does not parse: skipped by the readers that carry on, refused by the two that refuse", () => {
-    it("the watchlist: skipped with a warning naming the entry; the strict reader throws", async () => {
+    it("the watchlist: skipped with a warning naming the entry", async () => {
       const entries = await vaultIo.readWatchlistSkippingBadTickers("EUR");
       assert.deepEqual(entries, []);
       assert.ok(warnings.some((w) => w.includes("watchlist.md: entry 2") && w.includes("skipped")));
@@ -174,36 +151,6 @@ describe("tickers at every boundary", () => {
         ["AAPL"],
       );
       assert.deepEqual(await vaultIo.readAllWatchlistTickers(), ["AAPL"]);
-      quiet();
-      await assert.rejects(() => vaultIo.readWatchlist("USD"), /watchlist\.md: entry 2/);
-    });
-
-    it("Positions: the readers that carry on skip the row and keep the others; the strict reader throws", async () => {
-      await writeFile(
-        path("portfolio.md"),
-        portfolioMd(["| aapl | 2 | 10 | 10 | 0 | 8 |", "| M&M.NS | 1 | 5 | 5 | 0 | 4 |"]),
-        "utf8",
-      );
-
-      const { portfolio, skippedRows } = await store.readPortfolio("USD");
-      assert.deepEqual(
-        portfolio.positions.map((p) => p.ticker),
-        ["AAPL"],
-      );
-      assert.equal(skippedRows.length, 1);
-      assert.match(skippedRows[0], /## USD — Positions: Ticker "M&M\.NS"/);
-
-      const ignoring = store.ignoringLots(await store.readPortfolio("USD"));
-      assert.deepEqual(
-        ignoring.positions.map((p) => p.ticker),
-        ["AAPL"],
-      );
-      assert.ok(warnings.some((w) => w.includes("M&M.NS")));
-      quiet();
-      await assert.rejects(
-        () => store.readPortfolio("USD").then(store.requireReadable),
-        /## USD — Positions: Ticker "M&M\.NS"/,
-      );
     });
 
     it("the screening universe: the entry is skipped with a warning, the known pools are read, other keys are ignored", async () => {
@@ -231,7 +178,7 @@ describe("tickers at every boundary", () => {
     });
 
     it("the removal list: a token that is not a ticker is reported, not dropped silently", async () => {
-      const { extractRetireList } = await import("../utils/vault-parser.js");
+      const { extractRetireList } = await import("../utils/briefing-report.js");
       assert.deepEqual(extractRetireList("## AUTOMATED_ACTIONS\nRETIRE: hal, TCK (thesis broken), sgo.pa, "), [
         "HAL",
         "SGO.PA",

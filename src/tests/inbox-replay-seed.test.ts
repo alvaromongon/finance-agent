@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import { ledgerOrder } from "../utils/inbox-replay.js";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -70,7 +71,7 @@ describe("a replay over a store that began with something, and over repeated bat
     await mkdir(dir("inbox"), { recursive: true });
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    await writeFile(dir("portfolio.md"), portfolioMd({ eurCash: "5000.00", usdCash: "0.00" }), "utf8");
+    await writeState(dir(), portfolioMd({ eurCash: "5000.00", usdCash: "0.00" }));
     await writeFile(dir("watchlist.md"), watchlistMd([["SAP.DE", "EUR"]]), "utf8");
   });
 

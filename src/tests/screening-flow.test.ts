@@ -13,8 +13,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { HistoricalBar } from "../providers/types.js";
 import { extend, uptrend } from "./fixtures/setup-bars.js";
-import { brokenUsdLots, lotsSection } from "./fixtures/lots.js";
+import { lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
+import { holdWatchlistInStore, writeState } from "./TestDoubles/state.js";
 
 const UNIVERSE_MD = `---
 schema_version: 1
@@ -233,7 +234,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
     await mkdir(join(vaultDir, "tesis"), { recursive: true });
     await writeFile(join(vaultDir, "screening-universe.md"), UNIVERSE_MD, "utf8");
     await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
-    await writeFile(join(vaultDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(vaultDir, PORTFOLIO_MD);
     await writeFile(join(vaultDir, "screening-log.md"), SCREENING_LOG_MD, "utf8");
     await writeFile(join(vaultDir, "routines", "weekly-screening.md"), SYSTEM_PROMPT_MD, "utf8");
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
@@ -304,14 +305,6 @@ describe("weekly-screening prepare/resolve/summarize", () => {
   });
 
   describe("screening:prepare", () => {
-    for (const [label, broken] of brokenUsdLots(PORTFOLIO_MD)) {
-      it(`builds the candidates' files with ${label}`, async () => {
-        await writeFile(join(vaultDir, "portfolio.md"), broken, "utf8");
-        const files = await prepare();
-        assert.deepEqual(files.sort(), [`${today}-asml.as.md`, `${today}-nvda.md`]);
-      });
-    }
-
     it("writes one file per candidate, excluding the watchlist and recent not-interesting ones", async () => {
       const files = await prepare();
 
@@ -416,7 +409,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         ...fakeProvider,
         getHistorical: async (ticker: string) => (ticker === "MSFT" ? falling : fakeProvider.getHistorical(ticker)),
       };
-      await (await import("../portfolio-store.js")).seedStore(new Date("2026-11-01T00:00:00Z"));
+      await holdWatchlistInStore();
       const state = ["state/portfolio.json", "state/portfolio.last-readable.json", "watchlist.md", "portfolio.md"];
       const read = () => Promise.all(state.map((file) => readFile(join(vaultDir, file), "utf8")));
       const before = await read();

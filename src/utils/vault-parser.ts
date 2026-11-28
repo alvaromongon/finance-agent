@@ -5,8 +5,17 @@ import { normalizeEol } from "./eol.js";
 import { parseMarkdownMoney, parseMarkdownNumber } from "./parse.js";
 import { zero, canCountInCents, money, type Money } from "../money.js";
 import { DECISION_ORIGINS } from "../decisions.js";
-import { checkTicker, type Ticker } from "../ticker.js";
-import type { Currency, Lot, Position, SkippedLotRow, WatchlistEntry } from "../types.js";
+import { checkTicker } from "../ticker.js";
+import {
+  SCREENING_RESULTS,
+  type Currency,
+  type Lot,
+  type Position,
+  type ScreeningLogRow,
+  type ScreeningResultValue,
+  type SkippedLotRow,
+  type WatchlistEntry,
+} from "../types.js";
 import { missingLotsSection, portfolioWhere } from "./portfolio-where.js";
 import { quoted } from "./printable.js";
 import {
@@ -191,19 +200,7 @@ export function isBlockedLog(content: string): boolean {
 
 // ─── Screening log ────────────────────────────────────────────────────────────
 
-/** Values of the screening-log `Result` column (v1 format). */
-export const SCREENING_RESULTS = ["interesting", "not_interesting"] as const;
-export type ScreeningResultValue = (typeof SCREENING_RESULTS)[number];
-
-export interface ScreeningLogRow {
-  ticker: Ticker;
-  name: string;
-  index: string;
-  date: string;
-  result: ScreeningResultValue;
-  summary: string;
-  nextReview: string;
-}
+export { SCREENING_RESULTS, type ScreeningLogRow, type ScreeningResultValue } from "../types.js";
 
 /** What a reader that skips a row it cannot read does with the reason: warns (ADR-0016). */
 const warnSkipped = (message: string): void => console.warn(`[vault-parser] WARNING: ${message}`);
@@ -247,41 +244,6 @@ export function parseScreeningLog(md: string, onSkip: (message: string) => void 
         },
       ];
     });
-}
-
-/**
- * Extracts the list of tickers to remove from the AUTOMATED_ACTIONS section
- * Claude adds at the end of the Monday Briefing.
- * Returns an empty array if there are no removals or the section is missing.
- */
-export function extractRetireList(reviewText: string): Ticker[] {
-  // [ \t]* and not \s*: with an empty `RETIRE:`, \s* jumped to the next line
-  // and returned "PLAN_SUMMARY: …" as if it were a ticker to remove.
-  const match = /^##\s+AUTOMATED_ACTIONS\s*\nRETIRE:[ \t]*(.*)$/m.exec(normalizeEol(reviewText));
-  const line = match?.[1]?.trim() ?? "";
-  // What does not parse as a ticker cannot be retired: it is reported, not dropped silently.
-  return line
-    ? line.split(",").flatMap((t) => {
-        const checked = checkTicker(t);
-        if ("ticker" in checked) return [checked.ticker];
-        // A trailing comma leaves an empty token: nothing was asked.
-        if (t.trim() !== "")
-          warnSkipped(`RETIRE: ${quoted(t.trim())} is not a ticker and was not retired: ${checked.problem}`);
-        return [];
-      })
-    : [];
-}
-
-/**
- * Extracts the one-sentence weekly plan summary (`PLAN_SUMMARY:`) from the
- * Monday Briefing AUTOMATED_ACTIONS section. Returns an empty string if it is
- * not there (the email falls back to a generic subject then).
- */
-export function extractPlanSummary(reviewText: string): string {
-  // Same reason as in extractRetireList: an empty PLAN_SUMMARY must not take
-  // the PROPOSALS line below as the summary.
-  const match = /^PLAN_SUMMARY:[ \t]*(.*)$/m.exec(normalizeEol(reviewText));
-  return match?.[1]?.trim() ?? "";
 }
 
 /**

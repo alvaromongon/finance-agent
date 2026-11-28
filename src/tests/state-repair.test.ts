@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -60,7 +61,7 @@ describe("the repair of a corrupt state", () => {
     await mkdir(dir("inbox"), { recursive: true });
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    await writeFile(dir("portfolio.md"), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }), "utf8");
+    await writeState(dir(), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }));
     await writeFile(dir("watchlist.md"), watchlistMd([["SAP.DE", "EUR"]]), "utf8");
     for (const [name, text] of [
       ["2026-11-01-deposit.yaml", batch(DEPOSIT)],

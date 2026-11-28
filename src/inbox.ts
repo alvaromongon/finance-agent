@@ -4,13 +4,7 @@
 import { openEscalationsOf } from "./inbox-escalations.js";
 import { awaitingOf, sha256 } from "./inbox-rejected.js";
 import { moveBatch, readApplied, readInbox, readRejected } from "./inbox-store.js";
-import {
-  readStoreIfAny,
-  saveStore,
-  storeFromPortfolioFile,
-  withWatchlist,
-  type PortfolioStore,
-} from "./portfolio-store.js";
+import { readStoreIfAny, saveStore, emptyStore, withWatchlist, type PortfolioStore } from "./portfolio-store.js";
 import { appendDecisions, readDecisionHistory, readPendingEscalations, readRulesVersion } from "./vault-io.js";
 import { config } from "./config.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
@@ -250,7 +244,7 @@ export async function checkInbox(now: Date = new Date()): Promise<InboxOutcome> 
       exitCode: 0,
     };
   }
-  const planned = await plan(all, (await readStoreIfAny()) ?? (await storeFromPortfolioFile()), false, now);
+  const planned = await plan(all, (await readStoreIfAny()) ?? emptyStore(), false, now);
   const { checks } = planned.run;
   const problems = renderIssues(checks);
   // Warnings never change the exit code: a position without a stop is for the owner to know, not a rejected batch.
@@ -330,7 +324,7 @@ export async function ingestInbox(now: Date = new Date(), atrSource?: PriceSourc
     rejected: inRejected,
     rejectedProblems,
     pending,
-  } = await plan(all, stored ?? (await storeFromPortfolioFile()), true, now, atrSource);
+  } = await plan(all, stored ?? emptyStore(), true, now, atrSource);
   const clean = run.checks.filter((c) => c.clean);
   const rejected = run.checks.filter((c) => !c.clean && c.text !== undefined);
   const unreadable = run.checks.filter((c) => !c.clean && c.text === undefined);

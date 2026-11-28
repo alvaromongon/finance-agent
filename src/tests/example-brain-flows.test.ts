@@ -204,6 +204,9 @@ describe("a missing prompt names the example to copy", () => {
       MARKET_DATA_PROVIDER: "fixtures",
       MARKET_FIXTURES_DIR: join(EXAMPLES, "market"),
     });
+    // The silos the example batch starts: the flows read the portfolio before they read their prompt.
+    const { ingestInbox } = await import("../inbox.js");
+    assert.equal((await ingestInbox()).exitCode, 0);
   });
 
   after(async () => {

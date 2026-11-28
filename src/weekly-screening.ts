@@ -25,7 +25,6 @@ import { asNumber } from "./money.js";
 import { messages, responseLanguageInstruction } from "./i18n/index.js";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import yaml from "js-yaml";
 import { config } from "./config.js";
@@ -54,6 +53,7 @@ import {
   readScreeningRunSelection,
   type ScreeningCandidateMeta,
 } from "./vault-io.js";
+import { writeGeneratedFile } from "./file-io.js";
 import { ignoringLots, readPortfolio, readWatchlistView } from "./portfolio-store.js";
 import { dropBatchOnce } from "./inbox-store.js";
 import { stopWatchingBatch, watchBatch } from "./utils/inbox-proposals.js";
@@ -552,7 +552,7 @@ async function createThesisNote(info: CandidateInfo, result: ScreeningResult, te
 
   const content = buildThesisNote({ ticker: info.ticker, name: info.name, slug, today, technicalsText, result });
 
-  await writeFile(join(vaultDir, "tesis", filename), content, "utf8");
+  await writeGeneratedFile(join(vaultDir, "tesis", filename), content);
   console.log(`[screening] Created ${filename}`);
 }
 

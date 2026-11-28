@@ -243,7 +243,7 @@ export function assertLotsMatch(portfolio: PortfolioSnapshot, decisions: readonl
   const problems = lotsMismatches(portfolio, decisions);
   if (problems.length > 0) {
     throw new Error(
-      `${problems.join("\n")}\nEach Volume must be the sum of its lots' units and each open entry must have its lot (ADR-0015). With state/portfolio.json the portfolio changes only through inbox/; without it, fix Lots by hand in portfolio.md (see docs/input-format.md)`,
+      `${problems.join("\n")}\nEach Volume must be the sum of its lots' units and each open entry must have its lot (ADR-0015). The portfolio changes only through inbox/ (see docs/input-format.md)`,
     );
   }
 }

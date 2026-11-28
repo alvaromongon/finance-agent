@@ -71,7 +71,7 @@ describe("demo against examples/brain", () => {
       const portfolio = await readSilo(currency);
       assert.equal(portfolio.positions.length, 1);
       assert.equal(portfolio.lots.length, 1);
-      assert.equal((await io.readWatchlist(currency)).length, 1);
+      assert.equal((await io.readWatchlistSkippingBadTickers(currency)).length, 1);
     }
     const { assertLotsMatch } = await import("../utils/lots-check.js");
     const decisions = await io.readDecisionHistory();
@@ -83,7 +83,7 @@ describe("demo against examples/brain", () => {
     const universe = await readUniverse();
     assert.deepEqual([universe.eur.length, universe.usd.length], [2, 2]);
     assert.equal(await io.readRulesVersion(), "1.0");
-    const added = await io.readWatchlistAddedOn(await io.readWatchlist("USD"));
+    const added = await io.readWatchlistAddedOn(await io.readWatchlistSkippingBadTickers("USD"));
     assert.equal(added.get("JNJ"), "2026-09-01");
     const { assertSchemaVersion } = await import("../utils/vault-parser.js");
     for (const slug of ["airpa", "jnj"]) {

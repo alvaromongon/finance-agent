@@ -337,3 +337,17 @@ export interface Recommendation {
    */
   assumptions?: string[];
 }
+
+/** Values of the screening-log `Result` column (v1 format). */
+export const SCREENING_RESULTS = ["interesting", "not_interesting"] as const;
+export type ScreeningResultValue = (typeof SCREENING_RESULTS)[number];
+
+export interface ScreeningLogRow {
+  ticker: Ticker;
+  name: string;
+  index: string;
+  date: string;
+  result: ScreeningResultValue;
+  summary: string;
+  nextReview: string;
+}

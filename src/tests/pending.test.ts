@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, access } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { brokenUsdLots, lotsSection } from "./fixtures/lots.js";
+import { lotsSection } from "./fixtures/lots.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -115,7 +116,7 @@ describe("pending.ts", () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-pending-"));
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
-    await writeFile(join(vaultDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(vaultDir, PORTFOLIO_MD);
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), STRATEGY_MD, "utf8");
 
@@ -231,29 +232,6 @@ describe("pending.ts", () => {
       await access(join(vaultDir, "logs", "pending", PENDING_FILENAME)); // recording does not close it: a resolve command does
     });
 
-    for (const [label, broken] of brokenUsdLots(PORTFOLIO_MD)) {
-      it(`recordPending resolves a signal with ${label}: recorded, alert sent, file kept`, async () => {
-        const portfolioPath = join(vaultDir, "portfolio.md");
-        await writeFile(portfolioPath, broken, "utf8");
-        await writeFile(join(vaultDir, "logs", "pending", PENDING_FILENAME), PENDING_BUYABLE_MD, "utf8");
-        const log = mock.method(console, "log", () => {});
-        const warn = mock.method(console, "warn", () => {});
-        try {
-          await recordPending(PENDING_FILENAME, validRecommendation());
-        } finally {
-          log.mock.restore();
-          warn.mock.restore();
-          await writeFile(portfolioPath, PORTFOLIO_MD, "utf8");
-        }
-
-        const decision = await lastDecision();
-        assert.equal(decision.type, "buy_proposal");
-        const smtpWarned = warn.mock.calls.some((c) => String(c.arguments[0]).includes("SMTP_USER/SMTP_PASS"));
-        assert.ok(smtpWarned, "the alert was attempted");
-        await access(join(vaultDir, "logs", "pending", PENDING_FILENAME)); // recording does not close it: a resolve command does
-      });
-    }
-
     it("recordPending refuses an escalation that does not exist, and one a resolve command closes or is about to close", async () => {
       await writeFile(join(vaultDir, "logs", "pending", PENDING_FILENAME), PENDING_BUYABLE_MD, "utf8");
       await assert.rejects(() => recordPending("2026-07-15-nope", validRecommendation()), /not a pending escalation/);
@@ -300,12 +278,13 @@ describe("pending.ts", () => {
     });
 
     it("recordPending of an ADJUST_STOP drops the stop as a set_stop in inbox/ and leaves the portfolio as it was (#136)", async () => {
-      const portfolioPath = join(vaultDir, "portfolio.md");
+      const statePath = join(vaultDir, "state", "portfolio.json");
       const held = PORTFOLIO_MD.replace(
         "| — | — | — | — | — | — |",
         "| XOM | 1 | 110.00 | 124.50 | +14.50 | 100.00 |",
       ).replace(lotsSection("USD"), lotsSection("USD", [{ ticker: "XOM", units: 1, price: 110, stop: 100 }]));
-      await writeFile(portfolioPath, held, "utf8");
+      await writeState(vaultDir, held);
+      const state = await readFile(statePath, "utf8");
       await writeFile(
         join(vaultDir, "logs", "pending", PENDING_FILENAME),
         PENDING_MD.replace(
@@ -328,7 +307,7 @@ describe("pending.ts", () => {
         warn.mock.restore();
       }
 
-      assert.equal(await readFile(portfolioPath, "utf8"), held, "the portfolio is not written for a stop");
+      assert.equal(await readFile(statePath, "utf8"), state, "the portfolio is not written for a stop");
       const today = new Date().toISOString().slice(0, 10);
       const files = await readdir(join(vaultDir, "inbox"));
       assert.deepEqual(files, [`${today}-pending-stops.yaml`]);
@@ -339,7 +318,7 @@ describe("pending.ts", () => {
       );
       assert.equal((await lastDecision()).type, "adjust_stop");
       await rm(join(vaultDir, "inbox"), { recursive: true, force: true });
-      await writeFile(portfolioPath, PORTFOLIO_MD, "utf8");
+      await writeState(vaultDir, PORTFOLIO_MD);
     });
 
     it("recordPending with R:R below the minimum records blocked:true and sends no alert", async () => {
@@ -665,13 +644,12 @@ describe("pending.ts", () => {
         "| — | — | — | — | — | — |",
         "| ORPHAN | 4 | 100.00 | 105.00 | 20.00 | 95.00 |",
       );
-      await writeFile(
-        join(vaultDir, "portfolio.md"),
+      await writeState(
+        vaultDir,
         orphanPortfolio.replace(
           lotsSection("USD"),
           lotsSection("USD", [{ ticker: "ORPHAN", units: 4, price: 100, stop: 95 }]),
         ),
-        "utf8",
       );
 
       const rec = { ...validRecommendation(), ticker: "ORPHAN", action: "HOLD" };
@@ -684,7 +662,7 @@ describe("pending.ts", () => {
         log.mock.restore();
         warn.mock.restore();
         // Leave portfolio.md as it was for the rest of the describe's tests.
-        await writeFile(join(vaultDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+        await writeState(vaultDir, PORTFOLIO_MD);
       }
 
       const today = new Date().toISOString().slice(0, 10);

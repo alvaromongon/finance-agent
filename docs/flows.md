@@ -28,26 +28,15 @@ parentheses so a code comment that cites it can be found here.
 - **Steps**:
   1. Check the mail configuration before doing anything: with email on and no SMTP settings the run
      fails at once (an alert that does not go out is worse than a run that does not run).
-  2. Read the portfolio (the [store](glossary.md#store) once `state/portfolio.json` exists, where it reads whole and the
-     tolerances below do not arise; until then `portfolio.md`) and the [watchlist](glossary.md#watchlist) (the store's; until it holds one, `watchlist.md`). The [tickers](glossary.md#ticker) watched are the union of open positions and
+  2. Read the portfolio (the [store](glossary.md#store), `state/portfolio.json`: it reads whole, or the run refuses it, and with
+     none there is no silo to watch) and the [watchlist](glossary.md#watchlist) (the store's; until it holds one, `watchlist.md`). The [tickers](glossary.md#ticker) watched are the union of open positions and
      watchlist candidates, so a position is watched for risk even without a watchlist entry.
-     With nothing to watch the run ends. A `Lots` table that does not read (a misspelled column in
-     its header) and a `Lots` section that is missing (a misspelled heading, or a deleted empty
-     section) do not stop the run: the lots count as empty for that run and the warning names
-     `portfolio.md` and the expected section. Only the `Lots` reading is tolerant: a missing `Cash`
-     or `Positions` section, or a table of them that does not read, still stops the run.
-     The same tolerance applies to `pending:record`, the Monday briefing and the weekly screening,
-     which do not use the lots; only `decisions:evaluate` refuses a broken `Lots` (and `inbox:check` and `inbox:ingest`
-     refuse a portfolio whose `Volume` is not the sum of its lots).
-     A ticker that does not parse (`M&M.NS`, a typo) is handled the same way: the `Positions` row or
-     watchlist entry is skipped, the other positions are still priced and their stops detected, and the
-     digest carries a warning naming the row in every run while it lasts. `pending:record`, the Monday
-     briefing and the weekly screening skip such a row, entry or screening-log row with a warning and
-     carry on, each also logging the warning through `warnSkipped`; only `decisions:evaluate` and the inbox refuse.
-     A `Positions` `P/L`, `Available cash` or `Total cash` cell holding a number too large to count in cents
-     (`1e307`) is tolerated too: it reads as 0, 0 and absent, the row is still watched, a console warning names the
-     cell and the digest carries it in its own section in every run while it lasts. `pending:record`, the Monday
-     briefing and the screening log the same warning.
+     With nothing to watch the run ends. The store reads whole, so there is no row, table or cell to skip in it; a watchlist
+     entry whose ticker does not parse (`M&M.NS`, a typo) is skipped, the other positions are still priced and their stops
+     detected, and the digest carries a warning naming the entry in every run while it lasts. `pending:record`, the Monday
+     briefing and the weekly screening skip such an entry or screening-log row with a warning and carry on, each also
+     logging the warning through `warnSkipped`; only `decisions:evaluate` and the inbox refuse a `Volume` that is not the sum
+     of its lots (see [Lots](input-format.md#portfoliomd)).
      2a. A state file that does not read never stops risk watch (ADR-0015, #139): when `state/portfolio.json` is not valid
      (bad JSON, a field the engine does not accept, another version), the run goes on over `state/portfolio.last-readable.json`, the
      last state that read (a copy written with every write of the store), so the stops it holds are still checked. A console warning
@@ -70,11 +59,9 @@ parentheses so a code comment that cites it can be found here.
      stops risk watch (ADR-0015). With **no** last valid version yet (the first run) the stops below are still checked and the digest
      is still sent; what needs the invalid file (the rules version of the setups, step 8; the reasoner's instructions, step 11)
      then refuses the run with the errors, after the digest is out. The heartbeat's stop check reads neither file.
-     2''. Judge how stale the silo is and what its latest [snapshot](glossary.md#snapshot) found (#138), once the state is
-     the [store](glossary.md#store): a silo is [stale](glossary.md#stale) by its latest snapshot alone. A console warning names it, and the digest has a section for it. The differences of the latest snapshot are in the
+     2''. Judge how stale the silo is and what its latest [snapshot](glossary.md#snapshot) found (#138): a silo is [stale](glossary.md#stale) by its latest snapshot alone. A console warning names it, and the digest has a section for it. The differences of the latest snapshot are in the
      digest in every run (not deduplicated) until a later snapshot shows none; a snapshot with no difference says so, once,
-     the day it is recorded (`recorded_on` of the silo's snapshot in the store). While the state is still `portfolio.md` there is no snapshot and its `last_manual_sync`
-     keeps its own warning until #143 removes that way.
+     the day it is recorded (`recorded_on` of the silo's snapshot in the store).
   3. Fetch prices ([market data](#market-data-freshness)) and record them as the last prices. **Prices are not state**
      (#133): with the [store](glossary.md#store) they go to [telemetry](glossary.md#telemetry), `telemetry/prices-<ccy>.json`
      (one file per silo, each price with the volume and average price of the position it was seen against), and into the
@@ -82,9 +69,7 @@ parentheses so a code comment that cites it can be found here.
      portfolio puts the last prices over the positions they were seen against, so the P/L, the position values and the view
      show them; a price seen before a buy, a sale or a split of its position is not shown over it, and a position with no price
      takes the one the state holds. A telemetry file that does not read is said in the log and ignored, and never stops the run.
-     This happens before the market-session guard on purpose. Nothing is written if no price changes. (While there is still no
-     store, `portfolio.md` is the state and its `Current price` and `P/L` cells are edited in place as before, through the file's
-     one codec, until #143 removes that way.)
+     This happens before the market-session guard on purpose. Nothing is written if no price changes, or while there is no store.
      The run takes no lock and runs no compare-and-swap, because it writes no state: the telemetry and the view reach the
      data repository through `commit-changes` (the view with `state-paths`, so that if another run committed the store or its
      view since, the view is dropped with a warning and the rest of the run's changes is committed; the next run generates it
@@ -99,9 +84,8 @@ parentheses so a code comment that cites it can be found here.
      with no LLM and no cooldown.
      4'. Name every open position with no stop (`stopOf`: a stop that is not above zero is none) in the digest, with its
      silo, in every run while it lasts (not deduplicated), before the session guard.
-     4a. Check the [lots](glossary.md#lot), from `portfolio.md` alone (it does not read the decision
-     log), after the stops are detected: a `Lots` row the reader skipped (named with the reason), a
-     `Lots` table that does not read or is missing, a ticker on several `Positions` rows, and each
+     4a. Check the [lots](glossary.md#lot), from the store alone (it does not read the decision
+     log), after the stops are detected: a ticker on several `Positions` rows and each
      `Volume` that is not the sum of its lots' units are warnings. The run does not refuse the file: it keeps watching and puts the
      warning in the digest (see [Lots](input-format.md#portfoliomd)). The warning is loud: unlike
      tight stops it is not deduplicated, so it is in every digest while it lasts, and a lots warning
@@ -136,9 +120,8 @@ parentheses so a code comment that cites it can be found here.
       check of step 4 reads the last applied state and never waits for that batch.
   12. Send the digest (crossed stops, positions without a stop, a configuration file that does not validate, a problem with the lots, a ticker or a money cell that cannot be read, a stale silo, the differences of the latest snapshot, tight stops, armed setups, escalations) with only what is new
       since the last send today (crossed stops, the differences of a snapshot, configuration problems and the lots, ticker and unreadable-cell warnings are always included), and mark it as sent only if the email went out.
-- **Reads / writes**: reads the portfolio (the store, else `portfolio.md`), the watchlist (the store, else `watchlist.md`), `logs/decisions.jsonl`, the rules
-  `version` in `strategies/base.md`, `routines/execution-analysis.md` and the last log of each ticker. Writes the last prices (`telemetry/prices-<ccy>.json`, and the view `portfolio.md` generated with them; never the store; while there is no store, the
-  prices of `portfolio.md`), `state/config/`, the batch of stop proposals in `inbox/` (a new file; it never edits one),
+- **Reads / writes**: reads the portfolio (the store), the watchlist (the store, else `watchlist.md`), `logs/decisions.jsonl`, the rules
+  `version` in `strategies/base.md`, `routines/execution-analysis.md` and the last log of each ticker. Writes the last prices (`telemetry/prices-<ccy>.json`, and the view `portfolio.md` generated with them, never the store), `state/config/`, the batch of stop proposals in `inbox/` (a new file; it never edits one),
   `logs/decisions.jsonl`, `logs/<date>-<ticker>.md`, `logs/pending/`, `logs/heartbeat-sent-<ccy>.json`
   and email ([delivery](#email-delivery)). Market data comes from Yahoo Finance. Its workflow commits `inbox/` and `telemetry/` with the other paths it writes, never the store.
 - **When it fails**: what was gathered before the failure still goes out in the digest, and the
@@ -233,7 +216,7 @@ them. It needs one history request per position with a stop; without ATR the pos
   1. Refuse an id that is not open: it does not exist, a `resolve` command closed it, or a batch in `inbox/` is about to
      (recording again would record the decision twice).
   2. Validate the answer's shape.
-  3. Rebuild the signal from the pending file and the current watchlist and portfolio (the store, else `watchlist.md` and `portfolio.md`).
+  3. Rebuild the signal from the pending file and the current watchlist and portfolio (the store, else `watchlist.md`).
      The detection snapshot keeps only strength, benchmark, setup, conviction and price; the entry,
      position, cash and silo value are read at record time, so a late answer sizes on the
      current state. A ticker in neither file is stale and cannot be recorded.
@@ -310,7 +293,7 @@ value, a position is capped at 25 %, and a buy needs a reward:risk of at least 2
   an invalid one is named on stderr and the run goes on over its last valid version; `finalize` also puts the warning, with the
   errors, at the top of the email until the first run after a valid edit. With no last valid version the run refuses with the errors.
   1. `prepare` reads both portfolios and watchlists (the watchlist as the text of `watchlist.md`, generated from the store), the portfolio policy, the latest evaluation
-     table and the logs of the last 30 days, and records the last prices first (telemetry, #133: the store is not written; else `portfolio.md`) so the
+     table and the logs of the last 30 days, and records the last prices first (telemetry, #133: the store is not written) so the
      prompt describes one state.
   2. It computes technicals and current setups per asset, the weight breakdown and the USD buffer,
      and prints the prompt (progress goes to stderr).
@@ -321,7 +304,7 @@ value, a position is capped at 25 %, and a buy needs a reward:risk of at least 2
      in `inbox/<date>-monday-briefing-stops.yaml` (not written into the state; a proposal already waiting there is not
      dropped twice; a failure to write is said and stops nothing), and emails the summary. The watchlist is engine state: the
      briefing edits neither it nor the store, and [`inbox:ingest`](#apply-the-inbox) applies the batches.
-- **Reads / writes**: reads the portfolio (the store, else `portfolio.md`), the watchlist (the store, else `watchlist.md`), `portfolio-policy.md`,
+- **Reads / writes**: reads the portfolio (the store), the watchlist (the store, else `watchlist.md`), `portfolio-policy.md`,
   `routines/monday-briefing.md`, `strategies/base.md`, `logs/decisions-evaluation.md`, thesis notes and recent logs; writes the last prices (telemetry and the generated view, never the store),
   `tesis/`, `state/config/`, `logs/decisions.jsonl`, the briefing log, `inbox/` (the `stop_watching` batch and the batch of stop proposals) and email. Its workflow commits `inbox/` and `telemetry/` with the other paths it writes, never the store.
 - **When it fails**: an incomplete or truncated report is rejected and nothing is written or sent.
@@ -491,8 +474,7 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      was checked; a symbolic link, a folder or a named pipe called like a batch is reported and never read. A symbolic
      link as `inbox/` itself is refused. With none, "nothing to apply".
   2. Read the state once, through the [state port](glossary.md#state-port): the [store](glossary.md#store), or, while
-     there is none, `portfolio.md` read whole (a row that does not read is refused, not dropped, so a position is
-     never lost on the way). First write to the decision log the lines an earlier run committed to the store and did
+     there is none, an empty one (the first `deposit` of a currency creates its silo). First write to the decision log the lines an earlier run committed to the store and did
      not get to write (the ones the log lacks by id), then read the decision history, whose ids no new lot may take.
      The rules `version` comes from `strategies/base.md` as [configuration](input-format.md#configuration-files) (#142): when the
      file does not validate the batches are applied with its [last valid version](glossary.md#last-valid-configuration) and the output
@@ -578,7 +560,7 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 - **Steps**:
   1. Read the store if it reads (a store that does not read is an input, not an error), the decision history and every batch of
      `inbox/applied/` (plus a batch applied and not yet moved), in order.
-  2. Apply the batches' commands again over the silos and the watchlist as the store began (`starting_silos` from `portfolio.md`, empty ones if it began empty, and `starting_watchlist` from `watchlist.md`), the [corrections](glossary.md#correction) included, through the runner of the inbox. The `watch` and `stop_watching` commands replay with the rest; a store that never held the watchlist keeps none, and when the batches changed it but nothing tells the list the store began with, the repair refuses.
+  2. Apply the batches' commands again over the silos and the watchlist as the store began (`starting_silos`, empty ones if it began empty, and `starting_watchlist` from `watchlist.md`), the [corrections](glossary.md#correction) included, through the runner of the inbox. The `watch` and `stop_watching` commands replay with the rest; a store that never held the watchlist keeps none, and when the batches changed it but nothing tells the list the store began with, the repair refuses.
   3. Check the result against the decision log: every line the batches write must be in the log with the same figures, and every
      inbox line of the log must be one the batches write. A batch that does not replay is a disagreement too.
   4. Disagreement: **refuse, change nothing** and print each difference with the batch, command and line. Agreement: write
@@ -608,7 +590,7 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      exit without the snapshot or without `lot_units_left`, an oversold lot, and a lot whose exits do
      not add up (units left that do not follow the sales, or snapshots that disagree) are not
      measured but are reported (the exits and lots by name) in the cutoff board and on the console.
-     The open trades of the board come from the lots of the portfolio (the store, else the `Lots` of `portfolio.md`; one per [lot](glossary.md#lot),
+     The open trades of the board come from the lots of the portfolio (the store; one per [lot](glossary.md#lot),
      a lot sold in part included), never from the decision log; an entry with no lot is not an open
      trade (entries recorded before the lots carry no `units` and have none until the owner re-records
      the open positions). The counter starts at the earliest entry date among the entry lines still

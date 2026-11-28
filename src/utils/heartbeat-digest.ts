@@ -85,7 +85,7 @@ export interface HeartbeatDigest {
   configurationProblems: ConfigurationProblem[];
   /**
    * How stale the silo is (#138): the age of its latest snapshot of the broker; a silo with none is stale. `null`: not
-   * judged (the state is still the old `portfolio.md`, which has its own warning).
+   * judged yet (the run has not read the silo).
    */
   staleness: Staleness | null;
   /**

@@ -4,10 +4,9 @@
  * parses what a file stores (imports a parser of the storage layer), and fails when one appears that is
  * not in the allowlist, or when an allowlisted one no longer offends (so the list only shrinks).
  *
- * The allowlist is the measure of the milestone "Commands and engine-owned state": #130 reports its length
- * and #143 empties it. Each entry names the slice that removes it. Three entries are not state files in
- * the strict sense (market fixtures and two report writers); the last slice moves them behind the storage
- * layer or says why they stay.
+ * The allowlist was the measure of the milestone "Commands and engine-owned state": #130 reported its length (11) and
+ * #143 emptied it. A module that is not in the storage layer and still reads or writes a file fails the first test;
+ * the list stays so that an exception, if there ever is one, is written down with the slice that removes it.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -21,10 +20,12 @@ const SRC = join(import.meta.dirname, "..");
  * it stores. `portfolio-store.ts` is the portfolio state port; the others are its parsers, codec and
  * writer, the engine's own JSON store of the portfolio and its generated view (`portfolio-json.ts`, #132), and
  * the vault reader/writer of the other files, and the configuration files with their last valid versions
- * (`configuration.ts`, #142).
+ * (`configuration.ts`, #142). `utils/cooldown.ts` reads the frontmatter of a decision log and `utils/screening-helpers.ts`
+ * the theses and the screening files: readers of vault files, as `vault-io.ts` is, so they sit in it (#143).
  */
 const STORAGE_LAYER: readonly string[] = [
   "vault-io.ts",
+  "file-io.ts",
   "portfolio-store.ts",
   "utils/vault-parser.ts",
   "utils/portfolio-codec.ts",
@@ -34,6 +35,8 @@ const STORAGE_LAYER: readonly string[] = [
   "utils/fs-text.ts",
   "inbox-store.ts",
   "configuration.ts",
+  "utils/cooldown.ts",
+  "utils/screening-helpers.ts",
 ];
 
 /** The one module that opens `portfolio.md`: the portfolio state port. The rest of the storage layer goes through it (#146). */
@@ -51,29 +54,11 @@ export function opensPortfolioFile(source: string): boolean {
 const FILE_MODULES = new Set(["node:fs", "node:fs/promises", "fs", "fs/promises"]);
 const PARSER_MODULES = ["parse", "vault-parser", "portfolio-codec", "portfolio-writer", "fs-text"];
 
-/** Modules outside the storage layer that still do it today, and the slice of the milestone that removes each. */
-const ALLOWLIST: Readonly<Record<string, { slices: string; why: string }>> = {
-  "decisions-chart.ts": { slices: "#143", why: "writes the chart file (a report, not state)" },
-  "decisions-evaluate.ts": { slices: "#143", why: "writes the evaluation file (a report, not state)" },
-  "demo.ts": {
-    slices: "#143",
-    why: "copies the example brain to a temporary directory and reads the outbox of its copy",
-  },
-  "monday-briefing.ts": {
-    slices: "#143",
-    why: "reads the theses and logs; writes the report",
-  },
-  "providers/fixtures.ts": { slices: "#143", why: "reads market fixture files (not state)" },
-  "screening-outcomes.ts": { slices: "#143", why: "reads screening-log.md and writes its report" },
-  "utils/cooldown.ts": { slices: "#143", why: "reads the frontmatter of the last decision log" },
-  "utils/monday-briefing-helpers.ts": { slices: "#143", why: "reads the plan summary of the briefing's text" },
-  "utils/screening-helpers.ts": { slices: "#143", why: "reads the theses and screening files" },
-  "utils/screening-outcomes-helpers.ts": { slices: "#143", why: "uses the screening-log result values" },
-  "weekly-screening.ts": {
-    slices: "#140, #142, #143",
-    why: "reads screening-universe.md and the watchlist as text, writes the theses",
-  },
-};
+/**
+ * Modules outside the storage layer that still do it, and the slice of the milestone that removes each. Empty since #143:
+ * a module that needs a file goes through the storage layer, and one that does not belong there is not added here.
+ */
+const ALLOWLIST: Readonly<Record<string, { slices: string; why: string }>> = {};
 
 /** The imports of a source that read or write a file or parse a stored value; type-only imports do neither. */
 export function stateOffences(source: string): string[] {
@@ -159,9 +144,10 @@ describe("the state boundary: only the storage layer reads or writes state or pa
     assert.deepEqual(named, []);
   });
 
-  it("reports the length of the allowlist: the early measure of the milestone", (t) => {
-    t.diagnostic(`state boundary allowlist: ${Object.keys(ALLOWLIST).length} modules (emptied by #143)`);
-    assert.equal(Object.keys(ALLOWLIST).length, offenders.size);
+  it("the allowlist is empty: every flow reaches the files through the storage layer (#143)", (t) => {
+    t.diagnostic(`state boundary allowlist: ${Object.keys(ALLOWLIST).length} modules`);
+    assert.deepEqual(Object.keys(ALLOWLIST), []);
+    assert.equal(offenders.size, 0);
   });
 
   describe("the detector", () => {

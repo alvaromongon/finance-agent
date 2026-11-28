@@ -74,18 +74,9 @@ const warnSkipped = skippedWarner("vault-io");
 
 /**
  * The watchlist of the given currency. With the engine's store it is the store's (#140: `watch` and `stop_watching`
- * change it, `watchlist.md` is only its view); while the store holds none it is `watchlist.md`, as before, and an
- * entry whose ticker does not parse (of any currency) throws: this is the strict reader, which refuses it (ADR-0016).
- * The tests of the ticker boundary use it.
- */
-export async function readWatchlist(currency: Currency): Promise<WatchlistEntry[]> {
-  return readWatchlistEntries(currency);
-}
-
-/**
- * `readWatchlist` for every other reader (heartbeat, `pending:record`, the Monday briefing, the weekly
- * screening): an entry whose ticker does not parse is skipped and reported to `onSkip` (a warning by
- * default), and the rest keeps working (ADR-0016).
+ * change it, `watchlist.md` is only its view); while the store holds none it is `watchlist.md`, as before. An entry whose
+ * ticker does not parse (of any currency) is skipped and reported to `onSkip` (a warning by default), and the rest keeps
+ * working (ADR-0016).
  */
 export async function readWatchlistSkippingBadTickers(
   currency: Currency,
@@ -710,9 +701,13 @@ export async function archiveThesis(
 
 // ─── Screening log ────────────────────────────────────────────────────────────
 
-/** Reads the screening history from screening-log.md. */
-export async function readScreeningLog(): Promise<ScreeningLogEntry[]> {
-  const raw = await readTextFile(join(projectDir(), "screening-log.md")).catch(() => null);
+/** Reads the screening history from screening-log.md: none when there is no file, unless it is `required`. */
+export async function readScreeningLog({ required = false } = {}): Promise<ScreeningLogEntry[]> {
+  // `required`: a missing file is an error, not an empty history (a report of it must not pass for one with no data).
+  const raw = await readTextFile(join(projectDir(), "screening-log.md")).catch((err) => {
+    if (required) throw err;
+    return null;
+  });
   return raw == null ? [] : parseScreeningLog(raw);
 }
 

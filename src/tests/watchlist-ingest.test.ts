@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 interface StoreDoc {
   silos: Record<string, { cash: string }>;
@@ -69,7 +70,7 @@ describe("the watchlist is engine state", () => {
     await mkdir(dir("inbox"), { recursive: true });
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    await writeFile(dir("portfolio.md"), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }), "utf8");
+    await writeState(dir(), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }));
     // The old file the first ingest seeds the watchlist of the store from.
     await writeFile(
       dir("watchlist.md"),
@@ -119,13 +120,14 @@ describe("the watchlist is engine state", () => {
     });
 
     it("watch of a ticker that is on the list is refused, and a ticker that does not parse never gets in", async () => {
+      const before = await read("state", "portfolio.json");
       const dup = await apply("a.yaml", batch(WATCH("KO")));
       assert.equal(dup.exitCode, 1);
       assert.match(dup.lines.join("\n"), /KO is already on the watchlist \(USD silo\)/);
       const bad = await apply("b.yaml", batch(WATCH("TC|K")));
       assert.equal(bad.exitCode, 1);
       assert.match(bad.lines.join("\n"), /TC\|K/);
-      assert.deepEqual(await ls("state"), [], "nothing was applied, so no store was written");
+      assert.equal(await read("state", "portfolio.json"), before, "nothing was applied, so the store was not written");
     });
 
     it("a watch and its buy in one batch are valid: the lot is not flagged as outside the watchlist", async () => {
@@ -173,7 +175,7 @@ describe("the watchlist is engine state", () => {
         ["KO", "AMD"],
       );
       assert.deepEqual(
-        (await vaultIo.readWatchlist("EUR")).map((e) => e.ticker),
+        (await vaultIo.readWatchlistSkippingBadTickers("EUR")).map((e) => e.ticker),
         ["SAP.DE"],
       );
       assert.deepEqual(await vaultIo.readAllWatchlistTickers(), ["SAP.DE", "KO", "AMD"]);

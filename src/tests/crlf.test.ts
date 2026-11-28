@@ -17,9 +17,8 @@ import {
   parsePositions,
   parseLots,
   parseTableRows,
-  extractRetireList,
-  extractPlanSummary,
 } from "../utils/vault-parser.js";
+import { extractRetireList, extractPlanSummary } from "../utils/briefing-report.js";
 
 const PORTFOLIO_LF = `---
 schema_version: 2

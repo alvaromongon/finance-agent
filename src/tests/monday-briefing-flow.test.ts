@@ -14,7 +14,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { TechnicalsProvider } from "../utils/monday-briefing-helpers.js";
 import type { HistoricalBar } from "../providers/types.js";
-import { brokenUsdLots, lotsSection } from "./fixtures/lots.js";
+import { lotsSection } from "./fixtures/lots.js";
+import { holdWatchlistInStore, writeState } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -181,7 +182,7 @@ describe("monday-briefing prepare/finalize", () => {
     await rm(join(vaultDir, "telemetry"), { recursive: true, force: true });
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     await mkdir(join(vaultDir, "routines"), { recursive: true });
-    await writeFile(join(vaultDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(vaultDir, PORTFOLIO_MD);
     await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeFile(join(vaultDir, "routines", "monday-briefing.md"), SYSTEM_PROMPT_MD, "utf8");
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
@@ -208,44 +209,7 @@ describe("monday-briefing prepare/finalize", () => {
   }
 
   describe("prepareBriefing", () => {
-    for (const [label, broken] of brokenUsdLots(PORTFOLIO_MD)) {
-      it(`builds the prompt with ${label}: positions, cash and silo value are read as before`, async () => {
-        await writeFile(join(vaultDir, "portfolio.md"), broken, "utf8");
-        const error = mock.method(console, "error", () => {});
-        try {
-          const { userPrompt } = await prepareBriefing(fakeProvider);
-          assert.match(userPrompt, /USD: 32\.50 \$/);
-          assert.match(userPrompt, /USD cushion: covered/);
-          assert.match(userPrompt, /### MSFT/);
-        } finally {
-          error.mock.restore();
-        }
-      });
-    }
-
-    it("refreshes Current price and P/L in portfolio.md before building the prompt", async () => {
-      const error = mock.method(console, "error", () => {});
-      try {
-        const { userPrompt } = await prepareBriefing(fakeProvider);
-
-        // The fake returns 159 for MSFT; the table came from an earlier sync
-        // with 440,00 and P/L +10,00 on 0.5 shares at an average of 420,00.
-        const portfolioMd = await readFile(join(vaultDir, "portfolio.md"), "utf8");
-        assert.match(portfolioMd, /\| MSFT \| 0.5 \| 420.00 \| 159,00 \| -130,50 \|/);
-        assert.doesNotMatch(portfolioMd, /440\.00/, "the old price must not survive");
-
-        // And the prompt must already carry the refreshed table, not the previous one:
-        // that is what keeps the report from contradicting its own technicals.
-        assert.match(userPrompt, /159,00/);
-        assert.doesNotMatch(userPrompt.split("## watchlist.md")[0], /440\.00/);
-      } finally {
-        error.mock.restore();
-      }
-    });
-
-    it("with the engine's store, the refreshed prices are telemetry: the store is untouched and the prompt carries them (#133)", async () => {
-      const { storeFromPortfolioFile, saveStore } = await import("../portfolio-store.js");
-      await saveStore(await storeFromPortfolioFile());
+    it("the refreshed prices are telemetry: the store is untouched and the prompt carries them (#133)", async () => {
       const stateFiles = ["portfolio.json", "portfolio.last-readable.json"].map((f) => join(vaultDir, "state", f));
       const before = await Promise.all(stateFiles.map((f) => readFile(f, "utf8")));
       const error = mock.method(console, "error", () => {});
@@ -424,20 +388,6 @@ describe("monday-briefing prepare/finalize", () => {
   describe("finalizeBriefing", () => {
     const today = new Date().toISOString().slice(0, 10);
 
-    for (const [label, broken] of brokenUsdLots(PORTFOLIO_MD)) {
-      it(`finalizes with ${label}: the log is saved and a hold is recorded for the position`, async () => {
-        await writeFile(join(vaultDir, "portfolio.md"), broken, "utf8");
-        await quietly(() => finalizeBriefing(VALID_REPORT, fakeProvider));
-
-        await readFile(join(vaultDir, "logs", `${today}-monday-briefing.md`), "utf8");
-        const decisions = await readDecisionLines();
-        assert.ok(
-          decisions.some((d) => d.ticker === "MSFT"),
-          "the position's decision is recorded",
-        );
-      });
-    }
-
     it("saves the log with cash in the frontmatter, proposes retiring only tickers without a position and sends the email", async () => {
       const log = mock.method(console, "log", () => {});
       const warn = mock.method(console, "warn", () => {});
@@ -468,7 +418,7 @@ describe("monday-briefing prepare/finalize", () => {
     });
 
     it("with the watchlist in the store, finalize changes neither the store nor its views: it proposes the retirement (#140)", async () => {
-      await (await import("../portfolio-store.js")).seedStore(new Date("2026-11-01T00:00:00Z"));
+      await holdWatchlistInStore();
       const state = ["state/portfolio.json", "state/portfolio.last-readable.json", "watchlist.md", "portfolio.md"];
       const read = () => Promise.all(state.map((file) => readFile(join(vaultDir, file), "utf8")));
       const before = await read();

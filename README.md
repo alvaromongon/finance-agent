@@ -80,7 +80,8 @@ In GitHub Actions they come from repository variables and secrets.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:
    - `BROKER_FRACTIONAL_SHARES`;
    - `BROKER_MIN_ORDER_VALUE`.
-7. **Check connectivity.** `npm run smoke-test` checks Yahoo Finance and, if a key is set, Anthropic, without touching your data or sending email.
+7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the two-month rule warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable.
+8. **Check connectivity.** `npm run smoke-test` checks Yahoo Finance and, if a key is set, Anthropic, without touching your data or sending email.
 
 ### Scheduling from your data repository
 

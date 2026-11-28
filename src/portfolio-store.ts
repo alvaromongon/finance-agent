@@ -5,11 +5,9 @@
 // used here and nowhere else (`state-boundary.test.ts` fails when another module reads or writes a state
 // file or parses a stored number).
 //
-// Two modes (#132, expand-contract of spec #124). With the engine's own store, `state/portfolio.json`, the
-// store is the state: every read and write goes through it, and `portfolio.md` is a view generated from it
-// after each write that nothing reads. Without the store (nobody has run `inbox:ingest` yet) the state is
-// still the old `portfolio.md` and everything behaves as before; the first `inbox:ingest` seeds the store from
-// it, and #143 removes the old way.
+// The engine's own store, `state/portfolio.json`, is the state: every read and write goes through it, and
+// `portfolio.md` is a view generated from it after each write that nothing reads. There is no other way to start
+// one: the first `deposit` of the inbox creates the silo (#196). A flow that finds no store reports the absent silo.
 //
 // Prices are not state (#133). The heartbeat and the Monday briefing write the last prices to `telemetry/prices-<ccy>.json`,
 // never to the store: `inbox:ingest` is the store's only writer. A read puts the last prices over the positions they were seen
@@ -22,18 +20,16 @@
 // evaluation refuses (`requireReadable`).
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { config } from "./config.js";
+import { config, type AccountEnv } from "./config.js";
 import type { Ticker } from "./ticker.js";
 import {
   ASSET_CLASSES,
   CURRENCIES,
   HORIZONS,
   type Currency,
-  type Lot,
   type PortfolioSnapshot,
   type WatchlistEntry,
 } from "./types.js";
-import { applyPrices } from "./utils/portfolio-writer.js";
 import {
   decodeStore,
   encodeStore,
@@ -48,20 +44,13 @@ import {
   withObservedPrices,
   type PriceTelemetry,
 } from "./utils/price-telemetry.js";
-import { volumeMismatches } from "./utils/lots-check.js";
 import { skippedWarner } from "./utils/warn-skipped.js";
 import { stalenessOf, type Staleness } from "./utils/staleness.js";
 import {
-  assertPortfolioSections,
   assertSchemaVersion,
-  extractFrontmatter,
   extractYamlBlock,
   parseWatchlistBlock,
   LotsTableError,
-  parseCash,
-  parseLotRows,
-  parsePositions,
-  parseTotalCash,
   POSITION_ROW_SKIPPED,
   SiloAbsentError,
 } from "./utils/vault-parser.js";
@@ -96,15 +85,13 @@ export interface PortfolioRead<C extends Currency = Currency> {
   /**
    * Set only by a read that asked to go on over a store that does not read (`lastReadable`, the heartbeat): why the store
    * cannot be read. The portfolio is then the last state that did read, so what it holds may be older than the
-   * store's last write. Absent when the store (or `portfolio.md`, with no store yet) reads.
+   * store's last write. Absent when the store reads.
    */
   storeProblem?: string;
   /**
-   * How stale the silo is (#138): the age of its latest `snapshot` of the broker, and a silo with none is stale. `null`
-   * while the state is still the old `portfolio.md` (no store yet): it has no snapshot to measure, and keeps its own
-   * `last_manual_sync` warning until #143 removes that way.
+   * How stale the silo is (#138): the age of its latest `snapshot` of the broker, and a silo with none is stale.
    */
-  staleness: Staleness | null;
+  staleness: Staleness;
 }
 
 const projectDir = () => config.paths.vaultProjectDir;
@@ -255,11 +242,9 @@ function readFromStore<C extends Currency>(store: PortfolioStore, currency: C, w
 const warnSkipped = skippedWarner("portfolio-store");
 
 /**
- * Reads the portfolio of one silo. Throws `ENOENT` if there is no `portfolio.md`, and refuses a file that
- * cannot be the portfolio at all: another `schema_version`, a silo without its `Cash` or `Positions`
- * section or its `Available cash` row (otherwise it would read as an empty silo and the heartbeat would
- * stop watching its positions). Warns if it has gone more than `PORTFOLIO_STALE_DAYS` without a manual
- * update; it does not block the run.
+ * Reads the portfolio of one silo from the store. Refuses a store that cannot be read (`StoreUnreadableError`) and a silo it
+ * does not hold, or a store that does not exist yet (`SiloAbsentError`: the first `deposit` creates the silo). Warns if the silo's
+ * latest snapshot of the broker is older than `PORTFOLIO_STALE_DAYS`; it does not block the run.
  */
 export async function readPortfolio<C extends Currency>(
   currency: C,
@@ -272,69 +257,37 @@ export async function readPortfolio<C extends Currency>(
       const read = await withLastPrices(readFromStore(store, currency, true));
       return problem === undefined ? read : { ...read, storeProblem: problem };
     }
-    // Neither the store nor its copy reads: the old file is the state while there is no store, or the error is the verdict.
+    // Neither the store nor its copy reads: the error is the verdict.
     if (problem !== undefined) throw new StoreUnreadableError(problem);
-  } else {
-    const store = await readStore();
-    if (store !== null) return withLastPrices(readFromStore(store, currency, true));
+    throw absentStore(currency);
   }
-  return parsePortfolioText(await readFile(portfolioPath(), "utf8"), currency);
+  const store = await readStore();
+  if (store === null) throw absentStore(currency);
+  return withLastPrices(readFromStore(store, currency, true));
+}
+
+/** The refusal of a flow that finds no store: no silo has been started. */
+function absentStore(currency: Currency): SiloAbsentError {
+  return new SiloAbsentError(
+    `${STORE_WHERE} does not exist: there is no ${currency} silo in the portfolio. Start it with a deposit in the inbox (see docs/input-format.md)`,
+  );
 }
 
 /**
- * Both silos from one read of `portfolio.md`; a stale file warns once. A silo the file has no section of is
- * absent (`undefined`), not an error: the inbox tells each command of that currency so. A file with neither
- * silo is refused like any file that is not the portfolio.
+ * Both silos of the store; a silo it does not hold is absent (`undefined`), not an error: the inbox tells each command
+ * of that currency so. A store with neither silo, or no store, is refused.
  */
 export async function readBothPortfolios(): Promise<{ EUR?: PortfolioRead<"EUR">; USD?: PortfolioRead<"USD"> }> {
   const store = await readStore();
-  if (store !== null) {
-    const silo = <C extends Currency>(currency: C): PortfolioRead<C> | undefined =>
-      store.silos[currency] === undefined ? undefined : readFromStore(store, currency, true);
-    const eur = silo("EUR");
-    const usd = silo("USD");
-    if (eur === undefined && usd === undefined) {
-      throw new SiloAbsentError(`${STORE_WHERE}: the portfolio has no silo (see docs/input-format.md)`);
-    }
-    return { ...(eur ? { EUR: eur } : {}), ...(usd ? { USD: usd } : {}) };
+  if (store === null) throw absentStore("EUR");
+  const silo = <C extends Currency>(currency: C): PortfolioRead<C> | undefined =>
+    store.silos[currency] === undefined ? undefined : readFromStore(store, currency, true);
+  const eur = silo("EUR");
+  const usd = silo("USD");
+  if (eur === undefined && usd === undefined) {
+    throw new SiloAbsentError(`${STORE_WHERE}: the portfolio has no silo (see docs/input-format.md)`);
   }
-  return silosOfText(await readFile(portfolioPath(), "utf8"));
-}
-
-/** Both silos of a `portfolio.md` text already read (a stale file warns once); see `readBothPortfolios`. */
-function silosOfText(raw: string): { EUR?: PortfolioRead<"EUR">; USD?: PortfolioRead<"USD"> } {
-  let warn = true;
-  const silo = <C extends Currency>(currency: C): PortfolioRead<C> | undefined => {
-    try {
-      const read = parsePortfolioText(raw, currency, warn);
-      warn = false;
-      return read;
-    } catch (err) {
-      if (err instanceof SiloAbsentError) return undefined;
-      throw err;
-    }
-  };
-  const read = { EUR: silo("EUR"), USD: silo("USD") };
-  if (read.EUR === undefined && read.USD === undefined) parsePortfolioText(raw, "EUR"); // throws, naming the file
-  return {
-    ...(read.EUR ? { EUR: read.EUR } : {}),
-    ...(read.USD ? { USD: read.USD } : {}),
-  };
-}
-
-/** Warns if the portfolio has gone more than `PORTFOLIO_STALE_DAYS` without an update, or tells none was ever recorded. */
-function warnIfStale(lastSync: string | null | undefined): void {
-  if (lastSync) {
-    const diffDays = (Date.now() - new Date(lastSync).getTime()) / 86_400_000;
-    if (diffDays > config.marketData.portfolioStaleDays) {
-      console.warn(
-        `[vault-io] WARNING: portfolio.md has not been updated for ${Math.floor(diffDays)} days.` +
-          ` See the guide: routines/portfolio-sync.md`,
-      );
-    }
-  } else {
-    console.warn("[vault-io] portfolio.md has no last_manual_sync field. Update it by hand.");
-  }
+  return { ...(eur ? { EUR: eur } : {}), ...(usd ? { USD: usd } : {}) };
 }
 
 /** Warns that a silo of the store is stale (#138): it has no snapshot of the broker, or its latest one is too old. */
@@ -345,61 +298,6 @@ function warnIfSnapshotStale(currency: Currency, staleness: Staleness): void {
       ? `the ${currency} silo has no snapshot of the broker, so it is stale`
       : `the ${currency} silo's latest snapshot is from ${staleness.asOf.slice(0, 10)}, ${Math.floor(staleness.ageDays!)} days ago: it is stale`;
   console.warn(`[vault-io] WARNING: ${how}. Send a snapshot command (see routines/portfolio-sync.md).`);
-}
-
-/**
- * The silo's model from a `portfolio.md` text already read, with the checks and warnings of
- * `readPortfolio`. Not exported: the text is the store's.
- */
-function parsePortfolioText<C extends Currency>(raw: string, currency: C, warnStale = true): PortfolioRead<C> {
-  assertSchemaVersion(raw, "portfolio.md");
-  assertPortfolioSections(raw, currency);
-
-  // Check staleness with the `last_manual_sync` frontmatter field.
-  // js-yaml returns a Date when the timestamp is unquoted
-  // (`last_manual_sync: 2026-08-27T20:46:00Z`) and a string when quoted: it is
-  // normalized to ISO here so `syncedAt` is always what its type says.
-  // Without this, any consumer treating it as a string breaks only with the
-  // real portfolio, never with the quoted fixtures.
-  const frontmatter = extractFrontmatter(raw);
-  const rawSync = frontmatter?.last_manual_sync as string | Date | null | undefined;
-  const lastSync = rawSync instanceof Date ? rawSync.toISOString() : rawSync;
-  if (warnStale) warnIfStale(lastSync);
-
-  const skippedRows: string[] = [];
-  const unreadableCells: string[] = [];
-  const onUnreadable = (message: string): void => void unreadableCells.push(message);
-  // Placeholder rows ("—") and non-numeric values ("TBD") are safely ignored: an empty snapshot, not an error.
-  const totalCash = parseTotalCash(raw, currency, onUnreadable);
-  const cash = parseCash(raw, currency, onUnreadable);
-  const positions = parsePositions(raw, currency, (message) => void skippedRows.push(message), onUnreadable);
-  let lotsProblem: string | null = null;
-  let lots: Lot<C>[] = [];
-  let skippedLotRows: PortfolioSnapshot<C>["skippedLotRows"];
-  try {
-    const read = parseLotRows(raw, currency);
-    lots = read.lots;
-    if (read.skipped.length > 0) skippedLotRows = read.skipped;
-  } catch (err) {
-    // Only the parser's own verdict on the table; anything else is a bug and must crash.
-    if (!(err instanceof LotsTableError)) throw err;
-    lotsProblem = err.message;
-  }
-  return {
-    portfolio: {
-      currency,
-      cash,
-      ...(totalCash != null ? { totalCash } : {}),
-      positions,
-      lots,
-      ...(skippedLotRows ? { skippedLotRows } : {}),
-      syncedAt: lastSync ?? new Date().toISOString(),
-    },
-    lotsProblem,
-    skippedRows,
-    unreadableCells,
-    staleness: null,
-  };
 }
 
 /**
@@ -428,11 +326,9 @@ export function ignoringLots<C extends Currency>(read: PortfolioRead<C>): Portfo
 // ─── Writing ──────────────────────────────────────────────────────────────────
 
 /**
- * Records the prices the heartbeat and the Monday briefing saw (#133). With the store they are telemetry: written to
+ * Records the prices the heartbeat and the Monday briefing saw (#133). They are telemetry: written to
  * `telemetry/prices-<ccy>.json` and into the generated view, never into the store, which `inbox:ingest` alone writes. Nothing
- * is written if no price changes, or while a position has none. Without a store the state is still `portfolio.md`, and
- * its `Current price` and `P/L` cells are refreshed as before (#143 removes that way); no other field is touched,
- * `last_manual_sync` included.
+ * is written if no price changes, while a position has none, or while there is no store or no silo of that currency.
  */
 export async function recordPrices(currency: Currency, prices: ReadonlyMap<Ticker, number>): Promise<void> {
   let store: PortfolioStore | null;
@@ -444,26 +340,15 @@ export async function recordPrices(currency: Currency, prices: ReadonlyMap<Ticke
     console.warn(`[vault-io] WARNING: prices not updated: ${err.message}`);
     return;
   }
-  if (store !== null) {
-    const silo = store.silos[currency];
-    if (silo === undefined) return;
-    const telemetry = await readTelemetry();
-    const observed = observePrices(silo, prices, telemetry[currency]);
-    if (observed === null) return; // nothing changed
-    await writeAtomically(encodeTelemetry({ [currency]: observed }), telemetryPath(currency));
-    // The view shows the last prices: generated again, as after any write of the store (the store itself is not touched).
-    await rewriteView(store);
-    console.log(`[vault-io] ${telemetryWhere(currency)}: prices updated (${currency})`);
-    return;
-  }
-  // As the file is, line ends included: the writer keeps every line it did not change.
-  const raw = await readFile(portfolioPath(), "utf8").catch(() => null);
-  if (!raw) return;
-  assertSchemaVersion(raw, "portfolio.md");
-  const updated = applyPrices(raw, currency, prices);
-  if (updated === null) return; // nothing changed
-  await writeAtomically(updated);
-  console.log(`[vault-io] portfolio.md: prices updated (${currency})`);
+  const silo = store?.silos[currency];
+  if (store === null || silo === undefined) return;
+  const telemetry = await readTelemetry();
+  const observed = observePrices(silo, prices, telemetry[currency]);
+  if (observed === null) return; // nothing changed
+  await writeAtomically(encodeTelemetry({ [currency]: observed }), telemetryPath(currency));
+  // The view shows the last prices: generated again, as after any write of the store (the store itself is not touched).
+  await rewriteView(store);
+  console.log(`[vault-io] ${telemetryWhere(currency)}: prices updated (${currency})`);
 }
 
 async function writeAtomically(text: string, target = portfolioPath()): Promise<void> {
@@ -504,23 +389,20 @@ export async function rewriteView(store: PortfolioStore): Promise<void> {
 }
 
 /**
- * The portfolio as the view text, for the one flow that puts it in a prompt (the Monday briefing): with a store,
- * generated from it now; without one, the text of `portfolio.md`; "" with neither.
+ * The portfolio as the view text, for the one flow that puts it in a prompt (the Monday briefing): generated from the
+ * store now; "" while there is none.
  */
 export async function readPortfolioView(): Promise<string> {
   const store = await readStore();
-  if (store !== null) return renderView(await showingLastPrices(store));
-  return readFile(portfolioPath(), "utf8").catch(() => "");
+  return store === null ? "" : renderView(await showingLastPrices(store));
 }
 
 /**
- * `account_env` (`demo` | `real`) of the portfolio: the store's, or while there is none the one in the text of
- * `portfolio.md`; `undefined` with neither. A store that does not read gives its last readable copy (#146).
+ * The account's environment (`real` | `paper`): the environment variable `ACCOUNT_ENV` (#143), none when it is not set. Any
+ * other value is refused, naming the variable.
  */
-export async function readAccountEnv(): Promise<string | undefined> {
-  const { store } = await readLastReadable();
-  const env = store !== null ? store.accountEnv : extractFrontmatter(await readPortfolioView())?.account_env;
-  return typeof env === "string" ? env : undefined;
+export function readAccountEnv(): AccountEnv | undefined {
+  return config.accountEnv();
 }
 
 // ─── The watchlist (#140) ─────────────────────────────────────────────────────
@@ -616,80 +498,12 @@ export async function readWatchlistView(): Promise<string> {
   return readFile(watchlistPath(), "utf8").catch(() => "");
 }
 
-/**
- * The silo as `inbox:ingest` works on it: refused, naming what is wrong, unless it reads whole. What
- * the evaluation refuses (`requireReadable`, then the checks of the lots that need no decision log: rows of
- * `Lots` that do not read, a `Volume` that is not the sum of its lots) and the cells too large to count, which read
- * as 0: a state with a guessed cash would give the owner a wrong "clean" and a store with a row lost.
- */
-export function requireWhole<C extends Currency>(read: PortfolioRead<C>): PortfolioSnapshot<C> {
-  const portfolio = requireReadable(read);
-  const problems = [...read.unreadableCells, ...volumeMismatches(portfolio)];
-  if (problems.length > 0) {
-    throw new Error(
-      `${problems.join("\n")}\nFix portfolio.md by hand before checking the inbox (see docs/input-format.md)`,
-    );
-  }
-  return portfolio;
-}
-
-/**
- * The store made from the old `portfolio.md`, read whole (`requireWhole`): what `inbox:ingest` applies batches to
- * while there is no store. Nothing is written here. No `portfolio.md` is a portfolio with no silo: every command is
- * refused for that.
- */
-export async function storeFromPortfolioFile(): Promise<PortfolioStore> {
-  let raw: string;
-  try {
-    raw = await readFile(portfolioPath(), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return { silos: {}, unmoved: [], pendingDecisions: [], resolvedRejections: [], closedEscalations: [] };
-    throw err;
-  }
-  const read = silosOfText(raw);
-  const accountEnv = extractFrontmatter(raw)?.account_env;
-  const silos = {
-    ...(read.EUR ? { EUR: requireWhole(read.EUR) } : {}),
-    ...(read.USD ? { USD: requireWhole(read.USD) } : {}),
-  };
-  return {
-    silos,
-    starting: silos,
-    ...(typeof accountEnv === "string" ? { accountEnv } : {}),
-    unmoved: [],
-    pendingDecisions: [],
-    resolvedRejections: [],
-    closedEscalations: [],
-  };
+/** The store of a portfolio nobody has started: no silo, nothing waiting. The first `deposit` of the inbox creates a silo in it (#196). */
+export function emptyStore(): PortfolioStore {
+  return { silos: {}, unmoved: [], pendingDecisions: [], resolvedRejections: [], closedEscalations: [] };
 }
 
 /** Writes the store `inbox:ingest` ended with, and the view generated from it. */
 export async function saveStore(store: PortfolioStore): Promise<void> {
   await writeStore(store);
-}
-
-/**
- * Makes the store from the old `portfolio.md` now, with every silo synced and reconciled with the broker as of
- * `syncedAt` (the tests that start from a portfolio that must not warn of being stale: it is made as if the owner had
- * sent a snapshot with no difference that day). A store that exists is left as it is. Removed with the seeding (#143).
- */
-export async function seedStore(syncedAt: Date): Promise<void> {
-  if ((await readStore()) !== null) return;
-  const store = await withWatchlist(await storeFromPortfolioFile(), false);
-  const stamp = (silo: PortfolioSnapshot | undefined) =>
-    silo
-      ? {
-          ...silo,
-          syncedAt: syncedAt.toISOString(),
-          reconciled: { date: syncedAt.toISOString().slice(0, 10), differences: [] }, // no `recordedOn`: nothing to confirm
-        }
-      : undefined;
-  await writeStore({
-    ...store,
-    silos: {
-      ...(store.silos.EUR ? { EUR: stamp(store.silos.EUR) as PortfolioSnapshot<"EUR"> } : {}),
-      ...(store.silos.USD ? { USD: stamp(store.silos.USD) as PortfolioSnapshot<"USD"> } : {}),
-    },
-  });
 }

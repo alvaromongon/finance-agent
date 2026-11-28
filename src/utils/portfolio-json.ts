@@ -81,7 +81,10 @@ export interface ClosedEscalationRecord {
 /** The whole store: each silo the portfolio has, the account kind and the batches applied. */
 export interface PortfolioStore {
   silos: { readonly [C in Currency]?: PortfolioSnapshot<C> };
-  /** `demo` | `real` when the portfolio says; kept from the old file and written to the view's frontmatter. */
+  /**
+   * What a store began with (`real` | `paper`, or the old `demo`), kept and written to the view's frontmatter. No flow reads
+   * it: the account's environment is the variable `ACCOUNT_ENV` (#143).
+   */
   accountEnv?: string;
   /** The batches applied whose files are still in `inbox/`: a file seen again with the same hash was applied already. */
   unmoved: AppliedBatch[];

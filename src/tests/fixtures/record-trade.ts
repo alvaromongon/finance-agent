@@ -1,31 +1,16 @@
 // A buy, a sale or a deposit written the way `decision:record` wrote it until #152 and #197 took them out, for the tests of the
-// evaluation (measurable-exits). They need trades whose origin is `sistema` and a Lots table of the old `portfolio.md`
+// evaluation (measurable-exits). They need trades whose origin is `sistema` and a Lots table of the store
 // to match, and the inbox, which is the only way a trade is told to the engine now, writes the origin `propietario`.
 // Test-only: it makes the log lines and the lot of a trade, nothing the engine does any more. Imported after
 // VAULT_PROJECT_DIR is set, like the engine.
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { config } from "../../config.js";
 import { benchmarkFields, buildDecision, type Decision, type DecisionOrigin } from "../../decisions.js";
-import { asNumber, exactAmount, money } from "../../money.js";
-import { readPortfolio, requireReadable } from "../../portfolio-store.js";
+import { exactAmount, money } from "../../money.js";
+import { readPortfolio, readStoreIfAny, requireReadable, saveStore } from "../../portfolio-store.js";
 import { parseTicker } from "../../ticker.js";
-import type { Currency, Lot } from "../../types.js";
+import type { Currency, Lot, Position } from "../../types.js";
 import { benchmarkOnDate, type PriceSource } from "../../utils/benchmark.js";
 import { entryCostsTaken, planSale } from "../../utils/portfolio-lots.js";
-import { numberFormat } from "../../utils/portfolio-writer.js";
-import { parsePortfolio, serializePortfolio, setTableRows } from "../../utils/portfolio-codec.js";
-import { missingLotsSection, portfolioWhere } from "../../utils/portfolio-where.js";
 import { UNITS_TOLERANCE } from "../../utils/units.js";
-import {
-  isPositionPlaceholder,
-  lotColumns,
-  LotsTableError,
-  parseLotRows,
-  positionColumns,
-  type LotColumn,
-} from "../../utils/vault-parser.js";
-import { namesTicker, type Ticker } from "../../ticker.js";
 import { appendDecisions, readDecisionHistory, readRulesVersion } from "../../vault-io.js";
 
 export interface TradeInput {
@@ -41,8 +26,6 @@ export interface TradeInput {
   date?: string;
   origin?: DecisionOrigin;
 }
-
-const portfolioPath = (): string => join(config.paths.vaultProjectDir, "portfolio.md");
 
 /**
  * The line of a deposit written the way `decision:record` wrote it until #197 took the cash path out: the log line
@@ -161,7 +144,10 @@ export async function recordTrade(raw: TradeInput, provider: PriceSource, today:
   return exits;
 }
 
-/** `portfolio.md` with `lots` as the silo's Lots and the position of `ticker` as they say. */
+/**
+ * The store with `lots` as the silo's Lots and the position of `ticker` as they say: its row is created, changed or
+ * deleted. The store is written as the engine writes it, with the view generated from it.
+ */
 async function writeLots(
   currency: Currency,
   lots: readonly Lot[],
@@ -169,119 +155,32 @@ async function writeLots(
   newStopLoss: number | null | undefined,
   currentPrice: number | undefined,
 ): Promise<void> {
+  const store = (await readStoreIfAny())!;
+  const silo = store.silos[currency]!;
   const own = lots.filter((lot) => lot.ticker === ticker);
   const volume = own.reduce((sum, lot) => sum + lot.units, 0);
   const avgPrice = volume > 0 ? own.reduce((sum, lot) => sum + lot.units * lot.entryPrice, 0) / volume : undefined;
-  const text = applyLotChange(await readFile(portfolioPath(), "utf8"), currency, lots, {
-    ticker,
-    volume,
-    avgPrice,
-    ...(newStopLoss !== undefined ? { newStopLoss } : {}),
-    ...(currentPrice !== undefined ? { currentPrice } : {}),
-  });
-  await writeFile(portfolioPath(), text, "utf8");
-}
-
-// ─── The edit of `portfolio.md` that `decision:record` made for a lot change (removed from the engine in #152) ───
-
-/** What a lot change does to the ticker's row in `Positions`. */
-export interface PositionChange {
-  ticker: Ticker;
-  /** New `Volume`, the sum of the ticker's lots' units; 0 or less deletes the row. */
-  volume: number;
-  /** New `Avg price`; the row keeps its own if absent. */
-  avgPrice?: number;
-  /** `Stop loss` of a row created by this change (the first lot's initial stop); `null` for none. */
-  newStopLoss?: number | null;
-  /** `Current price` of a row created by this change; the average price if absent. */
-  currentPrice?: number;
-}
-
-const LOT_HEADER: Record<LotColumn, string> = {
-  ticker: "Ticker",
-  entryId: "Entry id",
-  date: "Date",
-  units: "Units",
-  entryUnits: "Entry units",
-  entryPrice: "Entry price",
-  initialStop: "Initial stop",
-  entryCosts: "Entry costs",
-  origin: "Origin",
-  rulesVersion: "Rules version",
-  rulesViolations: "Rules violations",
-};
-const POSITION_HEADER = ["Ticker", "Volume", "Avg price", "Current price", "P/L", "Stop loss"];
-const NONE = "—";
-
-/**
- * `md` with the silo's `Lots` table holding exactly `lots` and the `Positions` row of `change.ticker`
- * updated, created or deleted. The cells keep the file's column order; the rest of the file, line ends
- * included, is the codec's to keep. Refuses (nothing is rewritten) a `Lots` table with a row that does not
- * read as a lot: that is not the recorder's to guess. A ticker on several `Positions` rows is refused by the
- * lots check before the recorder plans anything (`volumeMismatches`), so here it is a broken invariant.
- */
-function applyLotChange(md: string, currency: Currency, lots: readonly Lot[], change: PositionChange): string {
-  const num = numberFormat(currency);
-  const { skipped } = parseLotRows(md, currency);
-  if (skipped.length > 0) {
-    throw new Error(
-      `${portfolioWhere(currency)}: ${skipped.map((row) => row.message).join("; ")} - the Lots table is not rewritten while a row does not read (nothing was recorded)`,
-    );
-  }
-
-  const withLots = setTableRows(parsePortfolio(md), currency, "Lots", Object.values(LOT_HEADER), (header) => {
-    const col = lotColumns(header, currency);
-    return lots.map((lot) => {
-      const cells = header.map(() => NONE);
-      const set = (key: LotColumn, value: string) => (cells[col[key]] = value);
-      set("ticker", lot.ticker);
-      set("entryId", lot.entryId);
-      set("date", lot.date);
-      set("units", num(lot.units, 0));
-      set("entryUnits", num(lot.entryUnits, 0));
-      set("entryPrice", num(lot.entryPrice, 2));
-      set("initialStop", lot.initialStop == null ? NONE : num(lot.initialStop, 2));
-      set("entryCosts", lot.entryCosts == null ? NONE : num(asNumber(lot.entryCosts), 2));
-      set("origin", lot.origin);
-      set("rulesVersion", lot.rulesVersion);
-      set("rulesViolations", lot.rulesViolations.length > 0 ? lot.rulesViolations.join(", ") : NONE);
-      return cells;
-    });
-  });
-  if (!withLots) throw new LotsTableError(missingLotsSection(currency));
-
-  const withPositions = setTableRows(withLots, currency, "Positions", POSITION_HEADER, (header, rows) => {
-    const col = positionColumns(header, currency);
-    const kept = rows.filter((cells) => !isPositionPlaceholder((cells[col.ticker] ?? "").trim()));
-    // The row names the ticker in any case; the one the engine writes carries the canonical value.
-    const at = kept.flatMap((cells, i) => {
-      return namesTicker(cells[col.ticker], change.ticker) ? [i] : [];
-    });
-    if (at.length > 1) {
-      throw new Error(
-        `${portfolioWhere(currency)}: internal error: ${change.ticker} is on ${at.length} rows of Positions; the lots check should have refused it (nothing was recorded)`,
-      );
-    }
-    if (change.volume <= UNITS_TOLERANCE) return at.length === 0 ? kept : kept.filter((_, i) => i !== at[0]);
-    if (at.length === 1) {
-      kept[at[0]][col.ticker] = change.ticker;
-      kept[at[0]][col.volume] = num(change.volume, 0);
-      if (change.avgPrice != null) kept[at[0]][col.avgPrice] = num(change.avgPrice, 2);
-      return kept;
-    }
-    const cells = header.map(() => NONE);
-    cells[col.ticker] = change.ticker;
-    cells[col.volume] = num(change.volume, 0);
-    cells[col.avgPrice] = num(change.avgPrice ?? 0, 2);
-    cells[col.currentPrice] = num(change.currentPrice ?? change.avgPrice ?? 0, 2);
-    cells[col.pl] = num(0, 2);
-    cells[col.stopLoss] = change.newStopLoss == null ? NONE : num(change.newStopLoss, 2);
-    return [...kept, cells];
-  });
-  if (!withPositions) {
-    throw new Error(
-      `${portfolioWhere(currency)}: missing section "## ${currency} — Positions" (see docs/input-format.md)`,
-    );
-  }
-  return serializePortfolio(withPositions);
+  const existing = silo.positions.find((p) => p.ticker === ticker);
+  const row: Position | undefined =
+    volume <= UNITS_TOLERANCE
+      ? undefined
+      : existing !== undefined
+        ? { ...existing, volume, avgPrice: avgPrice ?? existing.avgPrice }
+        : {
+            ticker,
+            currency,
+            volume,
+            avgPrice: avgPrice ?? 0,
+            currentPrice: currentPrice ?? avgPrice ?? 0,
+            pl: money(0, currency),
+            stopLoss: newStopLoss ?? null,
+          };
+  const others = silo.positions.filter((p) => p.ticker !== ticker);
+  const positions =
+    existing !== undefined && row !== undefined
+      ? silo.positions.map((p) => (p === existing ? row : p))
+      : row
+        ? [...others, row]
+        : others;
+  await saveStore({ ...store, silos: { ...store.silos, [currency]: { ...silo, lots: [...lots], positions } } });
 }
