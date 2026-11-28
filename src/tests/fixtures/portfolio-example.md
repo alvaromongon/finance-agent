@@ -1,14 +1,12 @@
 ---
 schema_version: 2
 last_manual_sync: 2026-10-09T18:00:00Z
-account_env: demo
 ---
 
 # Portfolio (example)
 
-Fictitious portfolio for the demo. Prices are synthetic (`examples/market/`).
-Format: `docs/input-format.md`. Each `Volume` is the sum of the `Units` of its lots, and each lot's
-`Entry id` is an entry of `logs/decisions.jsonl`, of the lot's `Ticker`.
+Fictitious `portfolio.md` for the codec tests: a sample of the table grammar the view generated from the store uses.
+Format: `docs/input-format.md`.
 
 ## EUR — Cash
 

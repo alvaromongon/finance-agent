@@ -3,15 +3,15 @@
 // It powers the demo against examples/brain and lets anyone try the engine
 // without network or a market data account. The requested range is ignored:
 // the file is the whole history.
-import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { readTextOrEmpty } from "../file-io.js";
 import type { HistoricalBar, IMarketDataProvider } from "./types.js";
 
 export class FixturesProvider implements IMarketDataProvider {
   constructor(private readonly dir: string) {}
 
   async getHistorical(ticker: string): Promise<HistoricalBar[]> {
-    const raw = await readFile(join(this.dir, `${ticker}.json`), "utf8").catch(() => null);
+    const raw = await readTextOrEmpty(join(this.dir, `${ticker}.json`));
     return raw ? (JSON.parse(raw) as HistoricalBar[]) : [];
   }
 

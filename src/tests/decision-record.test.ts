@@ -14,6 +14,7 @@ import type { Decision } from "../decisions.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const TODAY = "2026-09-14";
 
@@ -117,7 +118,7 @@ describe("decision:record (recordOwnerDecision)", () => {
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
     await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeFile(decisionsPath(), JSON.stringify(proposal) + "\n", "utf8");
-    await writeFile(join(vaultDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(vaultDir, PORTFOLIO_MD);
   });
 
   const adjustment = async (date = "2026-09-11") => {
@@ -145,7 +146,7 @@ describe("decision:record (recordOwnerDecision)", () => {
     ] as const) {
       it(`a ${type} is refused, naming the ${command} command, and nothing is written`, async () => {
         const log = await readFile(decisionsPath(), "utf8");
-        const portfolio = await readFile(join(vaultDir, "portfolio.md"), "utf8");
+        const portfolio = await readFile(join(vaultDir, "state", "portfolio.json"), "utf8");
         await assert.rejects(
           recordAll({ type, ticker: "ADBE", currency: "USD", price: 500, units: 1, stop: 440 }),
           new RegExp(
@@ -153,7 +154,7 @@ describe("decision:record (recordOwnerDecision)", () => {
           ),
         );
         assert.equal(await readFile(decisionsPath(), "utf8"), log);
-        assert.equal(await readFile(join(vaultDir, "portfolio.md"), "utf8"), portfolio);
+        assert.equal(await readFile(join(vaultDir, "state", "portfolio.json"), "utf8"), portfolio);
       });
     }
   });

@@ -7,10 +7,11 @@ import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entryContext, portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { SYNCED_AT, writeState } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -42,6 +43,7 @@ describe("inbox:ingest", () => {
 
   /** The temporary file the store is written through is a folder: the write fails, the read of a store that is not there does not. */
   const blockStoreWrite = () => mkdir(dir("state", `portfolio.json.${process.pid}.tmp`), { recursive: true });
+  const unblockStoreWrite = () => rm(dir("state", `portfolio.json.${process.pid}.tmp`), { recursive: true });
 
   /** Every file of the vault with its bytes: what "changes nothing" is measured against. */
   async function snapshot(): Promise<Record<string, string>> {
@@ -73,8 +75,8 @@ describe("inbox:ingest", () => {
     await mkdir(dir("inbox"), { recursive: true });
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    // The old file the first ingest seeds the store from: 1000.00 EUR and 500.00 USD, no positions.
-    await writeFile(dir("portfolio.md"), portfolioMd(), "utf8");
+    // The store the batches are applied to: 1000.00 EUR and 500.00 USD, no positions.
+    await writeState(dir(), portfolioMd(), { reconciled: null });
     // The file the rules of an entry read: what is bought below is on it, so only the setup is missing.
     await writeFile(
       dir("watchlist.md"),
@@ -125,7 +127,7 @@ describe("inbox:ingest", () => {
     it("dates the line of a deposit with its own date, so the rebuilt cash is never negative (#202)", async () => {
       // The silo starts empty, so the buy is paid by the deposit: dated by the run day, the cash would go negative.
       await rm(dir("inbox", "2026-11-12.yaml"));
-      await writeFile(dir("portfolio.md"), portfolioMd({ eurCash: "0.00" }), "utf8");
+      await writeState(dir(), portfolioMd({ eurCash: "0.00" }));
       await drop(
         "2026-11-12.yaml",
         batch("command: deposit\namount: 250.50 EUR\ndate: 2026-09-10", BUY("costs: 1.50 EUR"), STOP),
@@ -168,7 +170,7 @@ describe("inbox:ingest", () => {
       assert.equal(doc.silos.EUR.cash, "1049.00 EUR"); // 1000 + 250.50 - 2 x 100 - 1.50
       assert.equal(doc.silos.EUR.synced_at, "2026-11-12T09:00:00.000Z");
       assert.equal(doc.silos.USD.cash, "500.00 USD");
-      assert.equal(doc.silos.USD.synced_at, "2099-01-01T00:00:00.000Z", "a silo no command touched keeps its time");
+      assert.equal(doc.silos.USD.synced_at, SYNCED_AT, "a silo no command touched keeps its time");
       assert.deepEqual(
         doc.silos.EUR.positions.map((p: Record<string, unknown>) => [p.ticker, p.volume, p.avg_price, p.stop_loss]),
         [["SAP.DE", "2", "100", "90"]],
@@ -267,7 +269,7 @@ describe("inbox:ingest", () => {
 
   describe("the first deposit creates the silo (#196)", () => {
     const DEPOSIT = (amount: string) => batch(`command: deposit\namount: ${amount}`);
-    beforeEach(() => rm(dir("portfolio.md"), { force: true })); // an empty data repository: no store, no portfolio.md
+    beforeEach(() => rm(dir("state"), { recursive: true, force: true })); // an empty data repository: no store
 
     it("an empty store plus a deposit batch gives a silo, and a second currency adds the other", async () => {
       await drop("1.yaml", DEPOSIT("250.50 EUR"));
@@ -501,11 +503,12 @@ describe("inbox:ingest", () => {
 
     it("rejects a snapshot dated in the future and keeps the state as it was", async () => {
       await drop("a.yaml", batch(SNAP("1000.00", "[]", "2026-11-27")));
+      const stored = await storeText();
       const { lines, exitCode } = await inbox.ingestInbox(DAY);
       assert.equal(exitCode, 1);
       assert.match(lines.join("\n"), /the snapshot's date 2026-11-27 is in the future \(today is 2026-11-26\)/);
       assert.deepEqual(await ls("inbox", "rejected"), ["a.yaml", "a.yaml.errors.txt"]);
-      assert.deepEqual(await ls("state"), [], "nothing was applied, so no store was made");
+      assert.equal(await storeText(), stored, "nothing was applied, so the store was not written");
     });
   });
 
@@ -755,8 +758,9 @@ describe("inbox:ingest", () => {
 
     it("writes no store at all while nothing was applied", async () => {
       await drop("b-bad.yaml", batch("command: withdrawal\namount: 99999 EUR"));
+      const stored = await storeText();
       await inbox.ingestInbox();
-      assert.deepEqual(await ls("state"), []);
+      assert.equal(await storeText(), stored);
     });
 
     it("does not stop the clean batches around it, and a later batch that depends on it fails its own check", async () => {
@@ -784,7 +788,7 @@ describe("inbox:ingest", () => {
       assert.deepEqual(await ls("inbox"), ["a.yaml"]);
       assert.deepEqual(await snapshot(), before);
 
-      await rm(dir("state"), { recursive: true });
+      await unblockStoreWrite();
       assert.equal((await inbox.ingestInbox()).exitCode, 0);
       assert.deepEqual(await ls("inbox", "applied"), ["a.yaml"]);
       assert.equal(JSON.parse(await storeText()).silos.EUR.cash, "1100.00 EUR");
@@ -795,7 +799,7 @@ describe("inbox:ingest", () => {
       await blockStoreWrite();
       await assert.rejects(inbox.ingestInbox(), /EISDIR/);
       assert.deepEqual(await log(), []);
-      await rm(dir("state"), { recursive: true });
+      await unblockStoreWrite();
       await inbox.ingestInbox();
       assert.equal((await log()).length, 3); // the deposit, the entry and the exit
     });
@@ -1372,6 +1376,7 @@ describe("inbox:ingest", () => {
     it("a symlinked batch file is reported by check and ingest, never read, never skipped in silence", async () => {
       await writeFile(outside(), batch("command: deposit\namount: 777 EUR"), "utf8");
       await symlink(outside(), dir("inbox", "link.yaml"));
+      const stored = await storeText();
 
       const checked = await inbox.checkInbox();
       assert.equal(checked.exitCode, 1);
@@ -1386,7 +1391,7 @@ describe("inbox:ingest", () => {
       assert.doesNotMatch(ingested.lines.join("\n"), /Inbox is empty/);
       assert.match(ingested.lines.join("\n"), /1 file\(s\) left in inbox\/ unread/);
       assert.deepEqual(await ls("inbox"), ["link.yaml"], "left where it is");
-      await assert.rejects(() => stat(dir("state")), { code: "ENOENT" }, "what the link points to was not applied");
+      assert.equal(await storeText(), stored, "what the link points to was not applied");
     });
 
     it("a symlinked batch does not stop the others, and a file after it that depends on it is not checked against it", async () => {

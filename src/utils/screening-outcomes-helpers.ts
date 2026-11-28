@@ -3,7 +3,7 @@
 // forward-returns.ts and the report render in screening-outcomes-render.ts.
 import { messages, type Messages } from "../i18n/index.js";
 import type { HistoricalBar } from "../providers/types.js";
-import { SCREENING_RESULTS, type ScreeningLogRow } from "./vault-parser.js";
+import { SCREENING_RESULTS, type ScreeningLogRow } from "../types.js";
 import { closeOnOrBefore, excessReturn, forwardReturn, type HorizonOutcome } from "./forward-returns.js";
 import { mean, median } from "./decisions-evaluation.js";
 

@@ -20,7 +20,6 @@ import { messages, responseLanguageInstruction } from "./i18n/index.js";
 import { en } from "./i18n/en.js";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
-import { readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
 import {
@@ -40,6 +39,7 @@ import {
   readWatchlistSkippingBadTickers,
   archiveThesis,
 } from "./vault-io.js";
+import { listFolder, readTextOrEmpty, writeGeneratedFile } from "./file-io.js";
 import { ignoringLots, readPortfolio, readPortfolioView, readWatchlistView, recordPrices } from "./portfolio-store.js";
 import { dropBatchOnce } from "./inbox-store.js";
 import { stopWatchingBatch } from "./utils/inbox-proposals.js";
@@ -50,9 +50,8 @@ import { siloValue } from "./utils/sizing.js";
 import { fetchBenchmarks } from "./utils/benchmark.js";
 import { formatRegimeLines } from "./utils/market-regime.js";
 import { assertMailConfigured, sendSummaryEmail } from "./mailer.js";
-import { extractRetireList, extractPlanSummary } from "./utils/vault-parser.js";
+import { extractRetireList, extractPlanSummary } from "./utils/briefing-report.js";
 import { asNumber, formatMoney } from "./money.js";
-import { readTextFile } from "./utils/fs-text.js";
 import {
   filterSafeRetireList,
   buildTechnicalsSection,
@@ -70,10 +69,6 @@ import {
 // FX pair in Yahoo Finance format: same `chart` endpoint YahooFinanceProvider
 // already uses for stocks/ETCs — no new provider needed.
 const EUR_USD_TICKER = "EURUSD=X";
-
-async function safeRead(path: string): Promise<string> {
-  return readTextFile(path).catch(() => "");
-}
 
 /** The configuration files the briefing reads: its prompt, the portfolio policy and the rules version of its decisions. */
 const BRIEFING_CONFIGURATION: readonly ConfigurationFile[] = [
@@ -116,7 +111,7 @@ export async function prepareBriefing(
 
   const [watchlistMd, evaluationMd, systemPromptMd, policyMd] = await Promise.all([
     readWatchlistView(),
-    safeRead(join(logsDir, "decisions-evaluation.md")),
+    readTextOrEmpty(join(logsDir, "decisions-evaluation.md")),
     readRoutinePrompt("monday-briefing"),
     readConfiguration("portfolio-policy.md").then((policy) => policy ?? ""),
   ]);
@@ -193,14 +188,14 @@ export async function prepareBriefing(
       : "(not available: the current EUR/USD rate could not be fetched)";
 
   // Thesis notes
-  const thesisFiles = await readdir(join(vaultDir, "tesis")).catch(() => [] as string[]);
+  const thesisFiles = await listFolder(join(vaultDir, "tesis"));
   const thesisPaths = thesisFiles
     .filter((f) => f.startsWith("tesis-") && f.endsWith(".md"))
     .sort()
     .map((f) => join("tesis", f));
-  const thesisContents = await Promise.all(thesisPaths.map((f) => safeRead(join(vaultDir, f))));
+  const thesisContents = await Promise.all(thesisPaths.map((f) => readTextOrEmpty(join(vaultDir, f))));
 
-  const allLogFiles = await readdir(logsDir).catch(() => [] as string[]);
+  const allLogFiles = await listFolder(logsDir);
 
   // Decision logs of the last 30 days, without the weekly reports themselves.
   // Aggregated reports carry no date in their name and the date filter
@@ -215,7 +210,7 @@ export async function prepareBriefing(
       return !Number.isNaN(Date.parse(dateStr)) && new Date(dateStr).getTime() >= cutoff;
     })
     .sort();
-  const recentLogContents = await Promise.all(recentLogs.map((f) => safeRead(join(logsDir, f))));
+  const recentLogContents = await Promise.all(recentLogs.map((f) => readTextOrEmpty(join(logsDir, f))));
 
   // Build user prompt with all context
   const sections: string[] = [
@@ -357,7 +352,7 @@ export async function finalizeBriefing(
   const content = buildBriefingLogContent(today, reportWithTickets);
 
   const outPath = join(logsDir, `${today}-monday-briefing.md`);
-  await writeFile(outPath, content, "utf8");
+  await writeGeneratedFile(outPath, content);
   console.log(`[monday-briefing] Saved to ${outPath}`);
 
   // Parse the AUTOMATED_ACTIONS section: removals + plan summary

@@ -11,9 +11,7 @@
 // leaves the machine. The environment is set here, before config.js loads,
 // and the local .env is not loaded, so it cannot point the demo at real data,
 // send real mail or change its thresholds.
-import { cp, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import type { Currency } from "./types.js";
 
 const EXAMPLES = join(import.meta.dirname, "..", "examples");
@@ -28,8 +26,8 @@ export interface DemoResult {
 }
 
 export async function runDemo(currency: Currency): Promise<DemoResult> {
-  const dir = await mkdtemp(join(tmpdir(), "finance-agent-demo-"));
-  await cp(join(EXAMPLES, "brain"), dir, { recursive: true });
+  const { copyToTemporaryVault } = await import("./file-io.js");
+  const dir = await copyToTemporaryVault(join(EXAMPLES, "brain"), "finance-agent-demo-");
 
   Object.assign(process.env, {
     // No local .env: its thresholds would change what the demo shows.
@@ -64,11 +62,8 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
       `  - command: snapshot\n    date: ${now.toISOString().slice(0, 10)}\n    cash: ${asNumber(cash)} ${currency}\n    positions:${held || " []"}`,
     ];
   });
-  await writeFile(
-    join(dir, "inbox", "snapshot.yaml"),
-    `schema_version: 1\ncommands:\n${snapshot.join("\n")}\n`,
-    "utf8",
-  );
+  const { dropBatch } = await import("./inbox-store.js");
+  await dropBatch("snapshot", `schema_version: 1\ncommands:\n${snapshot.join("\n")}\n`);
   const reconciled = await ingestInbox(now);
   if (reconciled.exitCode !== 0) throw new Error(`The snapshot was not applied:\n${reconciled.lines.join("\n")}`);
 
@@ -81,17 +76,9 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
     headlines: () => Promise.resolve([]),
   });
 
-  const list = (sub: string) =>
-    readdir(join(dir, "logs", sub)).then(
-      (f) => f.sort(),
-      () => [] as string[],
-    );
-  const emails = await Promise.all(
-    (await list("outbox")).map(
-      async (f) => (JSON.parse(await readFile(join(dir, "logs", "outbox", f), "utf8")) as { body: string }).body,
-    ),
-  );
-  return { dir, emails, pending: await list("pending") };
+  const { listOutboxFiles, listPendingFiles, readOutboxMessage } = await import("./vault-io.js");
+  const emails = await Promise.all((await listOutboxFiles()).map(async (f) => (await readOutboxMessage(f)).body));
+  return { dir, emails, pending: (await listPendingFiles()).sort() };
 }
 
 if (process.argv[1] === import.meta.filename) {

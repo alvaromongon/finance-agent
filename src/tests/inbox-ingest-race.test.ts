@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
 import { DirectoryStateRemote } from "./TestDoubles/directory-remote.js";
 import type { StateRemote } from "../state-commit.js";
+import { holdWatchlistInStore, writeState } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -67,9 +68,9 @@ describe("inbox:ingest as a compare-and-swap", () => {
     }
     await mkdir(join(work, "strategies"), { recursive: true });
     await writeFile(join(work, "strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    await writeFile(join(work, "portfolio.md"), portfolioMd(), "utf8");
+    await writeState(work, portfolioMd());
     await writeFile(join(work, "watchlist.md"), watchlistMd([["SAP.DE", "EUR"]]), "utf8");
-    await (await import("../portfolio-store.js")).seedStore(new Date("2026-11-01T00:00:00Z"));
+    await holdWatchlistInStore();
     await mkdir(join(work, "inbox"), { recursive: true });
     await writeFile(join(work, "inbox", name), text, "utf8");
     await cp(work, remoteDir, { recursive: true });

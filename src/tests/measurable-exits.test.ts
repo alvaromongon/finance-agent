@@ -23,6 +23,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import type { EvaluationReport } from "../utils/decisions-evaluation.js";
+import { writeState } from "./TestDoubles/state.js";
 
 /** The clock of every scenario: the Monday after the last bar. */
 const NOW = new Date("2026-10-19T12:00:00Z");
@@ -280,38 +281,9 @@ describe("measurable exits: the five R tests of spec #27", () => {
     await mkdir(archiveDir, { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "1.0"\n---\n`, "utf8");
     await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
-    await writeFile(join(vaultDir, "portfolio.md"), portfolioMd(), "utf8");
+    await writeState(vaultDir, portfolioMd());
   };
   beforeEach(resetVault);
-
-  describe("decisions:evaluate refuses a Lots table that does not read (only the heartbeat tolerates it, ADR-0015)", () => {
-    for (const [name, from, to, message] of [
-      ["a misspelled column in the header", "| Entry units |", "| Entry unitz |", /Entry units missing/],
-      ["a misspelled Lots heading", "## USD — Lots", "## USD — Lot", /missing section "## USD — Lots"/],
-    ] as const) {
-      it(name, async () => {
-        const text = portfolioMd().replaceAll(from, to);
-        assert.notEqual(text, portfolioMd());
-        await writeFile(join(vaultDir, "portfolio.md"), text, "utf8");
-        await assert.rejects(evaluate(), message);
-      });
-    }
-
-    it("a lot row that does not read, named with the row and the reason", async () => {
-      const text = `${portfolioMd()}| TCK | bad-1 | 01/02/2026 | 1 | 1 | 1 | — | — | sistema | 1.0 | — |\n`;
-      await writeFile(join(vaultDir, "portfolio.md"), text, "utf8");
-      await assert.rejects(
-        evaluate(),
-        /portfolio\.md \(USD\): Lots row 1 \(TCK, bad-1\): Date "01\/02\/2026" is not YYYY-MM-DD/,
-      );
-    });
-
-    it("a deleted Lots section", async () => {
-      const full = portfolioMd();
-      await writeFile(join(vaultDir, "portfolio.md"), full.slice(0, full.indexOf("## USD — Lots")), "utf8");
-      await assert.rejects(evaluate(), /missing section "## USD — Lots"/);
-    });
-  });
 
   it("R1: one entry and one exit give R = (exit − entry) / (entry − stop), as today", async () => {
     // Buy 10 at 100 with the stop at 90 (1R = 10); sell all 10 at 120: R = (120 − 100) / 10 = +2.
@@ -531,39 +503,30 @@ describe("measurable exits: the five R tests of spec #27", () => {
 
     it("a Volume that is not the sum of its lots' units fails on read, naming the ticker", async () => {
       const { md } = await holdTwoLots();
-      await writeFile(join(vaultDir, "portfolio.md"), corruptPositions(md, /\| TCK \| 20 \|/, "| TCK | 7 |"), "utf8");
+      await writeState(vaultDir, corruptPositions(md, /\| TCK \| 20 \|/, "| TCK | 7 |"));
 
       await assert.rejects(evaluate(), /TCK.*Volume/);
     });
 
     it("a lot whose entry id is not in the decision log fails on read, naming the id", async () => {
       const { first, md } = await holdTwoLots();
-      await writeFile(join(vaultDir, "portfolio.md"), md.replace(first.id, "20260101-tck-entry-ghost"), "utf8");
+      await writeState(vaultDir, md.replace(first.id, "20260101-tck-entry-ghost"));
 
       await assert.rejects(evaluate(), /20260101-tck-entry-ghost/);
     });
 
     it("an entry of the log that has no lot fails on read, naming the ticker and the entry id (#52)", async () => {
       const { first } = await holdTwoLots();
-      const lines = (await readFile(join(vaultDir, "portfolio.md"), "utf8")).split("\n");
-      await writeFile(
-        join(vaultDir, "portfolio.md"),
+      const lines = (await readPortfolioMd()).split("\n");
+      await writeState(
+        vaultDir,
         lines
           .filter((l) => !l.includes(first.id))
           .join("\n")
           .replace("| TCK | 20 |", "| TCK | 10 |"),
-        "utf8",
       );
 
       await assert.rejects(evaluate(), new RegExp(`TCK.*${first.id}.*no lot`));
-    });
-
-    it("a v1 portfolio.md (no Lots, schema_version: 1) is refused", async () => {
-      await holdTwoLots();
-      const v1 = portfolioMd().replace("schema_version: 2", "schema_version: 1");
-      await writeFile(join(vaultDir, "portfolio.md"), v1, "utf8");
-
-      await assert.rejects(evaluate(), /portfolio\.md.*schema_version 1/);
     });
   });
 });

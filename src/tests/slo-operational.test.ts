@@ -14,6 +14,7 @@ import type { IMarketDataProvider, HistoricalBar } from "../providers/types.js";
 import type { IAnalystProvider } from "../analyst/types.js";
 import type { HeartbeatDeps } from "../heartbeat-run.js";
 import { lotsSection } from "./fixtures/lots.js";
+import { writeState } from "./TestDoubles/state.js";
 
 /** Watchlist size of the SLO, as stated in the README. */
 const WATCHLIST_SIZE = 40;
@@ -114,7 +115,7 @@ describe("operational SLO — Claude calls and provider requests per heartbeat",
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "1.0"\n---\n`, "utf8");
     await writeFile(join(vaultDir, "watchlist.md"), watchlistMd, "utf8");
-    await writeFile(join(vaultDir, "portfolio.md"), portfolioMd, "utf8");
+    await writeState(vaultDir, portfolioMd);
   });
 
   const heartbeat = async (provider: IMarketDataProvider) => {

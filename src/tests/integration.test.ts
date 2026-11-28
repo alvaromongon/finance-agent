@@ -40,6 +40,7 @@ import type { TicketValidation } from "../risk.js";
 import { SPANISH } from "./fixtures/spanish.js";
 import { lotId, lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
+import { writeState } from "./TestDoubles/state.js";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -144,7 +145,7 @@ describe("Integration — engine", () => {
 
     // 3. Write fixtures to disk
     await writeFile(join(tempDir, "watchlist.md"), WATCHLIST_MD, "utf8");
-    await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(tempDir, PORTFOLIO_MD);
 
     // 4. Dynamic imports: config.ts is evaluated here for the first time,
     //    when VAULT_PROJECT_DIR is already set.
@@ -152,7 +153,7 @@ describe("Integration — engine", () => {
     const hb = await import("../heartbeat.js");
     const risk = await import("../risk.js");
 
-    readWatchlist = vaultIo.readWatchlist;
+    readWatchlist = vaultIo.readWatchlistSkippingBadTickers;
     const store = await import("../portfolio-store.js");
     readPortfolio = async (currency) => store.requireReadable(await store.readPortfolio(currency));
     updatePortfolioPrices = store.recordPrices;
@@ -199,26 +200,6 @@ describe("Integration — engine", () => {
       assert.equal(pos.stopLoss, 42);
     });
 
-    it("syncedAt is always an ISO string, even if the frontmatter has no quotes", async () => {
-      // js-yaml returns a Date with `last_manual_sync: 2026-08-27T20:46:00Z`
-      // (as in the real portfolio.md) and a string if quoted. Without
-      // normalizing, any consumer treating it as a string breaks only in
-      // production — which is exactly how it was found.
-      const original = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      try {
-        await writeFile(
-          join(tempDir, "portfolio.md"),
-          original.replace(/last_manual_sync: .*/, "last_manual_sync: 2026-06-27T20:46:00Z"),
-          "utf8",
-        );
-        const snapshot = await readPortfolio("EUR");
-        assert.equal(typeof snapshot.syncedAt, "string");
-        assert.equal(snapshot.syncedAt.slice(0, 10), "2026-06-27");
-      } finally {
-        await writeFile(join(tempDir, "portfolio.md"), original, "utf8");
-      }
-    });
-
     it("USD: correct cash and no positions (placeholder rows)", async () => {
       const snapshot = await readPortfolio("USD");
       assert.equal(snapshot.currency, "USD");
@@ -230,39 +211,6 @@ describe("Integration — engine", () => {
   // ─── vault-io: input format v1 ──────────────────────────────────
 
   describe("vault-io — input format v1", () => {
-    it("readPortfolio rejects a portfolio without schema_version", async () => {
-      await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD.replace("schema_version: 2\n", ""), "utf8");
-      try {
-        await assert.rejects(readPortfolio("EUR"), /portfolio\.md.*schema_version/);
-      } finally {
-        await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
-      }
-    });
-
-    it("readPortfolio rejects a v1 portfolio, naming the file and the version it reads", async () => {
-      await writeFile(
-        join(tempDir, "portfolio.md"),
-        PORTFOLIO_MD.replace("schema_version: 2", "schema_version: 1"),
-        "utf8",
-      );
-      try {
-        await assert.rejects(readPortfolio("EUR"), /portfolio\.md.*schema_version 1.*version 2/);
-      } finally {
-        await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
-      }
-    });
-
-    it("readPortfolio rejects a v2 portfolio without the Lots section of the currency", async () => {
-      await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD.replace("## USD — Lots", "## USD — Lotes"), "utf8");
-      try {
-        await assert.rejects(readPortfolio("USD"), /portfolio\.md.*## USD — Lots/);
-        // Each currency is checked on its own, as Cash and Positions are.
-        assert.equal((await readPortfolio("EUR")).currency, "EUR");
-      } finally {
-        await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
-      }
-    });
-
     it("readPortfolio returns the open lots of the silo next to its positions", async () => {
       const eur = await readPortfolio("EUR");
       assert.deepEqual(
@@ -274,19 +222,6 @@ describe("Integration — engine", () => {
 
     it("every other vault file stays at schema_version 1, including the ones the engine writes", async () => {
       assert.equal((await readWatchlist("EUR")).length, 1, "watchlist.md v1 is read");
-    });
-
-    it("readPortfolio rejects a section with the previous heading instead of reading the silo as empty", async () => {
-      await writeFile(
-        join(tempDir, "portfolio.md"),
-        PORTFOLIO_MD.replace("## EUR — Positions", "## EUR — Posiciones"),
-        "utf8",
-      );
-      try {
-        await assert.rejects(readPortfolio("EUR"), /## EUR — Positions/);
-      } finally {
-        await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
-      }
     });
 
     it("readWatchlist rejects a watchlist without schema_version", async () => {
@@ -318,53 +253,25 @@ describe("Integration — engine", () => {
   // ─── vault-io: escritura ────────────────────────────────────────────────────
 
   describe("vault-io — updatePortfolioPrices", () => {
+    const telemetryFile = () => join(tempDir, "telemetry", "prices-eur.json");
+
     beforeEach(async () => {
-      // Restore the original portfolio.md before each writing test
-      await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD, "utf8");
+      // The state the writing tests start from: the store of PORTFOLIO_MD, and no prices seen
+      await writeState(tempDir, PORTFOLIO_MD);
+      await rm(join(tempDir, "telemetry"), { recursive: true, force: true });
+      await rm(join(tempDir, "portfolio.md"), { force: true });
     });
 
-    it("reads the columns by header: with another order it writes to the right column", async () => {
-      const reordered = PORTFOLIO_MD.replace(
-        /\| Ticker \| Volume \| Avg price \| Current price \| P\/L \| Stop loss \|\n\|---\|---\|---\|---\|---\|---\|\n\| TEST\.EU \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \| ([^|]+) \|/,
-        "| Stop loss | P/L | Current price | Avg price | Volume | Ticker |\n|---|---|---|---|---|---|\n| $5 | $4 | $3 | $2 | $1 | TEST.EU |",
-      );
-      assert.notEqual(reordered, PORTFOLIO_MD, "the fixture must end up reordered");
-      await writeFile(join(tempDir, "portfolio.md"), reordered, "utf8");
+    it("records the last price and the P/L in telemetry and in the generated view, never in the state", async () => {
+      const state = await readFile(join(tempDir, "state", "portfolio.json"), "utf8");
       await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.match(updated, /\| 42,00 \| 30,00 \| 48,00 \| 45,00 \| 10 \| TEST\.EU \|/);
-    });
+      const view = await readFile(join(tempDir, "portfolio.md"), "utf8");
 
-    it("throws if the table is missing a column, without touching the file", async () => {
-      const broken = PORTFOLIO_MD.replace(
-        "| Ticker | Volume | Avg price | Current price | P/L | Stop loss |",
-        "| Ticker | Volume | Precio medio | Current price | P/L | Stop loss |",
-      );
-      await writeFile(join(tempDir, "portfolio.md"), broken, "utf8");
-      await assert.rejects(updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]])), /Avg price/);
-      assert.equal(await readFile(join(tempDir, "portfolio.md"), "utf8"), broken);
-    });
-
-    it("keeps rewriting only Current price and P/L: the Lots table is left as it was", async () => {
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.equal(
-        updated.slice(updated.indexOf("## EUR — Lots")),
-        PORTFOLIO_MD.slice(PORTFOLIO_MD.indexOf("## EUR — Lots")),
-      );
-      assert.match(updated, /^schema_version: 2$/m);
-    });
-
-    it("updates Current price and P/L in portfolio.md", async () => {
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-
-      // P/L = (48 - 45) * 10 = 30 → "30,00" en formato europeo
-      assert.ok(updated.includes("48,00"), "current price updated to 48,00");
-      assert.ok(updated.includes("30,00"), "P/L recalculado a 30,00");
-      // avgPrice (45,00) and stop-loss (42,00) must not change
-      assert.ok(updated.includes("45,00"), "average price unchanged");
-      assert.ok(updated.includes("42,00"), "stop-loss unchanged");
+      // P/L = (48 - 45) * 10 = 30
+      assert.match(view, /\| TEST\.EU \| 10 \| 45,00 \| 48,00 \| 30,00 \| 42,00 \|/);
+      assert.equal(JSON.parse(await readFile(telemetryFile(), "utf8")).silos.EUR["TEST.EU"].price, "48");
+      assert.equal(await readFile(join(tempDir, "state", "portfolio.json"), "utf8"), state);
+      assert.equal((await readPortfolio("EUR")).positions[0].currentPrice, 48);
     });
 
     it("prices every Positions row of a ticker, the way the Volume check reads them (it sums all of them)", async () => {
@@ -372,61 +279,18 @@ describe("Integration — engine", () => {
         "| TEST.EU | 10 | 45,00 | 45,00 | 0,00 | 42,00 |",
         "| TEST.EU | 4 | 45,00 | 45,00 | 0,00 | 42,00 |\n| TEST.EU | 6 | 40,00 | 40,00 | 0,00 | 42,00 |",
       );
-      await writeFile(join(tempDir, "portfolio.md"), twice, "utf8");
+      await writeState(tempDir, twice);
       await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
       const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
       assert.match(updated, /\| TEST\.EU \| 4 \| 45,00 \| 48,00 \| 12,00 \| 42,00 \|/);
       assert.match(updated, /\| TEST\.EU \| 6 \| 40,00 \| 48,00 \| 48,00 \| 42,00 \|/);
     });
 
-    it("a Positions table split by a blank line is one table: the rows under the split are priced too", async () => {
-      const split = PORTFOLIO_MD.replace(
-        "| TEST.EU | 10 | 45,00 | 45,00 | 0,00 | 42,00 |",
-        "\n| TEST.EU | 10 | 45,00 | 45,00 | 0,00 | 42,00 |",
-      );
-      await writeFile(join(tempDir, "portfolio.md"), split, "utf8");
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.equal(updated, split.replace("| 45,00 | 45,00 | 0,00 |", "| 45,00 | 48,00 | 30,00 |"));
-    });
-
-    it("keeps the line ends of the file: a CRLF file stays CRLF", async () => {
-      await writeFile(join(tempDir, "portfolio.md"), PORTFOLIO_MD.replace(/\n/g, "\r\n"), "utf8");
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.ok(!/[^\r]\n/.test(updated), "no bare LF");
-      assert.ok(updated.includes("48,00"));
-    });
-
-    it("prices a lower-case Positions row by its parsed ticker and writes the upper-case ticker into the row", async () => {
-      const lower = PORTFOLIO_MD.replace("| TEST.EU | 10 |", "| test.eu | 10 |");
-      assert.notEqual(lower, PORTFOLIO_MD, "the fixture must end up lower case");
-      await writeFile(join(tempDir, "portfolio.md"), lower, "utf8");
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      const updated = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.match(updated, /\| TEST\.EU \| 10 \| 45,00 \| 48,00 \| 30,00 \| 42,00 \|/);
-    });
-
-    it("leaves a Positions row whose ticker does not parse byte-identical", async () => {
-      const bad = PORTFOLIO_MD.replace("| TEST.EU | 10 |", "| TE ST | 10 |");
-      assert.notEqual(bad, PORTFOLIO_MD, "the fixture must end up with a bad ticker");
-      await writeFile(join(tempDir, "portfolio.md"), bad, "utf8");
-      await updatePortfolioPrices("EUR", new Map([[tk("TEST.EU"), 48.0]]));
-      assert.equal(await readFile(join(tempDir, "portfolio.md"), "utf8"), bad);
-    });
-
-    it("does not modify the file if no ticker has a price", async () => {
-      const before = await readFile(join(tempDir, "portfolio.md"), "utf8");
+    it("writes nothing if no ticker has a price, or the map has none of the positions", async () => {
       await updatePortfolioPrices("EUR", new Map<Ticker, number>()); // no prices
-      const after = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.equal(before, after);
-    });
-
-    it("ignores map tickers that are not in the positions section", async () => {
-      const before = await readFile(join(tempDir, "portfolio.md"), "utf8");
       await updatePortfolioPrices("EUR", new Map([[tk("UNKNOWN.XX"), 999]]));
-      const after = await readFile(join(tempDir, "portfolio.md"), "utf8");
-      assert.equal(before, after);
+      await assert.rejects(readFile(telemetryFile(), "utf8"), { code: "ENOENT" });
+      await assert.rejects(readFile(join(tempDir, "portfolio.md"), "utf8"), { code: "ENOENT" });
     });
   });
 

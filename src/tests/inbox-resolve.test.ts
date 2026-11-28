@@ -11,6 +11,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -54,7 +55,7 @@ describe("pending escalations are closed by a command (#141)", () => {
     await mkdir(dir("logs", "pending"), { recursive: true });
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
-    await writeFile(dir("portfolio.md"), portfolioMd(), "utf8");
+    await writeState(dir(), portfolioMd());
     await writeFile(dir("watchlist.md"), watchlistMd([["ABC", "EUR"]]), "utf8");
     await raise(XOM, pendingText("XOM"));
     await raise(KO, pendingText("KO"));

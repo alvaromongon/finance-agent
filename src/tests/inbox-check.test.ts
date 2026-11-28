@@ -3,7 +3,7 @@
  * state port, changing nothing. Temporary vault, no network. VAULT_PROJECT_DIR is set before the first import
  * of the engine.
  */
-import { describe, it, before, after, beforeEach, mock } from "node:test";
+import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
@@ -11,6 +11,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import { portfolioMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const SAP: { ticker: string; units: number; price: number } = { ticker: "SAP.DE", units: 5, price: 180 };
 
@@ -48,7 +49,7 @@ describe("inbox:check", () => {
   beforeEach(async () => {
     await rm(inbox(), { recursive: true, force: true });
     await mkdir(inbox(), { recursive: true });
-    await writeFile(join(vaultDir, "portfolio.md"), portfolioMd({ usd: [SAP] }), "utf8");
+    await writeState(vaultDir, portfolioMd({ usd: [SAP] }));
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
   });
@@ -72,19 +73,6 @@ describe("inbox:check", () => {
   it("reads a batch saved with CRLF line endings like any other", async () => {
     await drop("a.yaml", batch("command: deposit\namount: 5 EUR").replace(/\n/g, "\r\n"));
     assert.equal((await checkInbox()).exitCode, 0);
-  });
-
-  it("reads portfolio.md once: a stale portfolio warns once, not once per currency", async () => {
-    const stale = portfolioMd({ usd: [SAP] }).replace("2099-01-01T00:00:00Z", "2020-01-01T00:00:00Z");
-    await writeFile(join(vaultDir, "portfolio.md"), stale, "utf8");
-    await drop("a.yaml", batch("command: deposit\namount: 5 EUR"));
-    const warn = mock.method(console, "warn", () => {});
-    try {
-      await checkInbox();
-      assert.equal(warn.mock.calls.filter((c) => String(c.arguments[0]).includes("has not been updated")).length, 1);
-    } finally {
-      warn.mock.restore();
-    }
   });
 
   it("exits 0 for a clean batch, and a buy and its sale in one batch are valid", async () => {
@@ -126,7 +114,7 @@ describe("inbox:check", () => {
 
       it("refuses a scale-in under a stop at or above the new price, naming the portfolio's stop", async () => {
         await drop("a.yaml", batch("command: buy\nticker: SAP.DE\ndate: 2026-09-15\nunits: 1\nprice: 100 USD"));
-        await writeFile(join(vaultDir, "portfolio.md"), portfolioMd({ usd: [{ ...SAP, stop: 150 }] }), "utf8");
+        await writeState(vaultDir, portfolioMd({ usd: [{ ...SAP, stop: 150 }] }));
         const { lines, exitCode } = await checkInbox();
         assert.equal(exitCode, 1, lines.join("\n"));
         assert.match(lines[0], /^inbox\/a\.yaml: command 1, line 3: /);
@@ -141,7 +129,7 @@ describe("inbox:check", () => {
             "command: set_stop\nticker: SAP.DE\nprice: 90 USD",
           ),
         );
-        await writeFile(join(vaultDir, "portfolio.md"), portfolioMd({ usd: [{ ...SAP, stop: 150 }] }), "utf8");
+        await writeState(vaultDir, portfolioMd({ usd: [{ ...SAP, stop: 150 }] }));
         const { lines, exitCode } = await checkInbox();
         assert.equal(exitCode, 0, lines.join("\n"));
       });
@@ -457,7 +445,7 @@ describe("inbox:check", () => {
     });
 
     it("is refused for a silo the portfolio lacks, a date in the future and a ticker listed twice", async () => {
-      await writeFile(join(vaultDir, "portfolio.md"), portfolioMd().split("## USD — Cash")[0], "utf8");
+      await writeState(vaultDir, portfolioMd().split("## USD — Cash")[0]);
       await drop("a.yaml", batch(SNAP("1 USD", "positions: []")));
       assert.match(
         (await checkInbox()).lines[0],
@@ -620,7 +608,7 @@ describe("inbox:check", () => {
   });
 
   it("checks the currency of the silo: the EUR cash does not cover a USD withdrawal, nor does a USD amount touch EUR", async () => {
-    await writeFile(join(vaultDir, "portfolio.md"), portfolioMd({ eurCash: "9000.00", usdCash: "50.00" }), "utf8");
+    await writeState(vaultDir, portfolioMd({ eurCash: "9000.00", usdCash: "50.00" }));
     await drop("a.yaml", batch("command: withdrawal\namount: 100 USD", "command: withdrawal\namount: 100 EUR"));
     const { lines } = await checkInbox();
     assert.equal(lines.filter((l) => /command \d/.test(l)).length, 1);
@@ -655,76 +643,9 @@ describe("inbox:check", () => {
     assert.equal((await checkInbox()).exitCode, 0);
   });
 
-  it("refuses a portfolio it cannot read whole instead of checking against a partial state", async () => {
-    await writeFile(join(vaultDir, "portfolio.md"), "---\nschema_version: 1\n---\n", "utf8");
-    await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-    await assert.rejects(checkInbox(), /portfolio\.md/);
-  });
-
-  describe("a portfolio it cannot read whole is refused, as decision:record refuses it (B1)", () => {
-    const refusedWith = async (portfolio: string, pattern: RegExp) => {
-      await writeFile(join(vaultDir, "portfolio.md"), portfolio, "utf8");
-      await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-      await assert.rejects(checkInbox(), pattern);
-    };
-    const sap = portfolioMd({ usd: [SAP] });
-
-    // Each case is refused for its own reason: the pattern is that reason, not any refusal of the portfolio.
-    it("a Lots row that does not read", async () => {
-      await refusedWith(
-        sap.replace("| SAP.DE | lot-sapde |", "| ??? | lot-sapde |"),
-        /^Error: portfolio\.md \(USD\): Lots row 1 \(\?\?\?, lot-sapde\): Ticker "\?\?\?" does not read.*the row is skipped/,
-      );
-    });
-
-    it("a Positions row that does not read", async () => {
-      await refusedWith(
-        sap.replace("| SAP.DE | 5 | 180 | 180", "| ??? | 5 | 180 | 180"),
-        /^Error: ## USD — Positions: Ticker "\?\?\?": a ticker has letters, digits/,
-      );
-    });
-
-    it("a ticker on two rows of Positions", async () => {
-      const row = "| SAP.DE | 5 | 180 | 180 | 0 | — |";
-      await refusedWith(
-        sap.replace(row, `${row}\n${row}`),
-        /^Error: portfolio\.md \(USD\): SAP\.DE is on 2 rows of "## USD — Positions".*merge them into one row/,
-      );
-    });
-
-    it("a Cash cell too large to count", async () => {
-      await refusedWith(
-        sap.replace("| Available cash | 500.00 |", "| Available cash | 1e307 |"),
-        /^Error: ## USD — Cash: Available cash "1e307" is too large to count in cents/,
-      );
-    });
-
-    it("a P/L cell too large to count", async () => {
-      await refusedWith(
-        sap.replace("| 180 | 180 | 0 | — |", "| 180 | 180 | 1e307 | — |"),
-        /^Error: ## USD — Positions: SAP\.DE P\/L "1e307" is too large to count in cents/,
-      );
-    });
-
-    it("a Volume that is not the sum of the Units of its lots", async () => {
-      await refusedWith(
-        sap.replace("| SAP.DE | 5 | 180 |", "| SAP.DE | 7 | 180 |"),
-        /^Error: portfolio\.md \(USD\): SAP\.DE: Volume 7 is not the sum of the Units of its lots \(5\)/,
-      );
-    });
-
-    it("leaves the inbox untouched when it refuses", async () => {
-      await writeFile(join(vaultDir, "portfolio.md"), sap.replace("| SAP.DE | 5 | 180 |", "| SAP.DE | 7 | 180 |"));
-      await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-      const before = await snapshot();
-      await assert.rejects(checkInbox());
-      assert.deepEqual(await snapshot(), before);
-    });
-  });
-
   it("a portfolio with only an EUR section gives a reason for each USD command, not a crash (N7)", async () => {
     const eurOnly = portfolioMd().split("## USD — Cash")[0];
-    await writeFile(join(vaultDir, "portfolio.md"), eurOnly, "utf8");
+    await writeState(vaultDir, eurOnly);
     await drop("a.yaml", batch("command: deposit\namount: 5 EUR", "command: withdrawal\namount: 5 USD", BUY));
     const { lines, exitCode } = await checkInbox();
     assert.equal(exitCode, 1);
@@ -734,54 +655,6 @@ describe("inbox:check", () => {
     );
     assert.match(lines[1], /^inbox\/a\.yaml: command 3, line 7: there is no USD silo/);
     assert.equal(lines.length, 3);
-  });
-
-  describe("a silo whose headings are all misspelt is not an absent silo", () => {
-    const typo = () =>
-      portfolioMd()
-        .replace("## USD — Cash", "## USD — Caja")
-        .replace("## USD — Positions", "## USD — Posiciones")
-        .replace("## USD — Lots", "## USD — Lotes");
-
-    it("the check is refused naming the headings found, not 'there is no USD silo'", async () => {
-      await writeFile(join(vaultDir, "portfolio.md"), typo(), "utf8");
-      await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-      await assert.rejects(checkInbox(), (err: Error) => {
-        assert.match(err.message, /missing section "## USD — Cash"/);
-        assert.match(err.message, /"## USD — Caja", "## USD — Posiciones", "## USD — Lotes"/);
-        assert.doesNotMatch(err.message, /no USD silo/);
-        return true;
-      });
-    });
-
-    it("names a mixed-case heading with no dash and an indented one, but not a plan or a fenced heading", async () => {
-      const md = portfolioMd()
-        .replace("## USD — Cash", "## Usd Cash")
-        .replace("## USD — Positions", "  ## USD — Posiciones")
-        .replace("## USD — Lots", "## usd plans\n\n```\n## USD — Lotes\n```\n");
-      await writeFile(join(vaultDir, "portfolio.md"), md, "utf8");
-      await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-      await assert.rejects(checkInbox(), (err: Error) => {
-        assert.match(err.message, /"## Usd Cash", " {2}## USD — Posiciones"/);
-        assert.doesNotMatch(err.message, /usd plans|Lotes/);
-        return true;
-      });
-    });
-
-    it("the other flows still refuse the file", async () => {
-      await writeFile(join(vaultDir, "portfolio.md"), typo(), "utf8");
-      const { readPortfolio } = await import("../portfolio-store.js");
-      await assert.rejects(readPortfolio("USD"), /missing section "## USD — Cash"/);
-    });
-  });
-
-  it("a portfolio with no silo at all is refused, not checked", async () => {
-    await writeFile(
-      join(vaultDir, "portfolio.md"),
-      "---\nschema_version: 2\nlast_manual_sync: 2099-01-01T00:00:00Z\n---\n",
-    );
-    await drop("a.yaml", batch("command: deposit\namount: 5 USD"));
-    await assert.rejects(checkInbox(), /missing section/);
   });
 
   describe("a command that does not parse leaves what it would have done unknown (N8)", () => {
@@ -838,13 +711,13 @@ describe("inbox:check", () => {
     const before = await snapshot();
     await checkInbox();
     assert.deepEqual(await snapshot(), before);
-    assert.deepEqual((await readdir(vaultDir)).sort(), ["inbox", "portfolio.md", "strategies"]);
+    assert.deepEqual((await readdir(vaultDir)).sort(), ["inbox", "state", "strategies"]);
     assert.deepEqual((await readdir(inbox())).sort(), ["a.yaml", "b.yaml", "c.yaml"]);
   });
 
   describe("what a refusal blocks, and what it names (#158)", () => {
     const lineOf = (lines: string[], n: number) => lines.find((l) => l.includes(`command ${n},`));
-    const withPortfolio = (md: string) => writeFile(join(vaultDir, "portfolio.md"), md, "utf8");
+    const withPortfolio = (md: string) => writeState(vaultDir, md);
     const setStop = (ticker: string, price: string) => `command: set_stop\nticker: ${ticker}\nprice: ${price}`;
     const buyTck = (price: number, units = 1) =>
       `command: buy\nticker: TCK\ndate: 2026-09-15\nunits: ${units}\nprice: ${price} USD`;

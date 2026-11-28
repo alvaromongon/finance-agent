@@ -4,7 +4,7 @@ import { en } from "../i18n/en.js";
 import { messages, type Messages } from "../i18n/index.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { computeTechnicals } from "./technicals.js";
-import { extractPlanSummary } from "./vault-parser.js";
+import { extractPlanSummary } from "./briefing-report.js";
 import { extractProposals, type TickerSnapshot } from "./briefing-decisions.js";
 import { describeAdjustStopPreview } from "./sizing.js";
 import { describeSetup, detectSetups, evaluateSetup } from "./setups/index.js";

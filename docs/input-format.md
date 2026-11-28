@@ -30,7 +30,7 @@ this format.
 
 | File                                   | Versioned                   | Version | Parsed parts                                                     |
 | -------------------------------------- | --------------------------- | ------- | ---------------------------------------------------------------- |
-| `portfolio.md`                         | yes                         | **2**   | Frontmatter, `Cash`, `Positions` and `Lots` tables per currency  |
+| `portfolio.md`                         | yes (generated view)        | **2**   | None: generated from the store, nothing reads it                 |
 | `state/portfolio.json`                 | yes (written by the engine) | **1**   | All of it: the engine's store of the portfolio                   |
 | `telemetry/prices-<ccy>.json`          | yes (written by the engine) | **1**   | All of it: the last prices of a silo (not state, #133)           |
 | `inbox/*.yaml`                         | yes                         | **1**   | Frontmatter-less YAML: `schema_version` and `commands`           |
@@ -88,9 +88,8 @@ cell that large makes its `Lots` row skipped (see below). No `schema_version` ch
 
 ## `portfolio.md`
 
-Synced by hand from the broker. It is the state only until the first `inbox:ingest` makes the
-[store](#stateportfoliojson) from it; from then on it is generated from the store, and a buy, a sale or a
-cash flow is told to the engine with a batch in `inbox/` ([below](#inboxyaml)). One `Cash`, one `Positions` and one `Lots`
+A view the engine generates from the [store](#stateportfoliojson) after each change; it is not state and nothing reads
+it. A buy, a sale or a cash flow is told to the engine with a batch in `inbox/` ([below](#inboxyaml)). One `Cash`, one `Positions` and one `Lots`
 section per currency (`EUR`, `USD`), with an em dash, en dash or hyphen between
 currency and section name. A section ends at the next `##` heading or `---` rule.
 
@@ -98,7 +97,7 @@ currency and section name. A section ends at the next `##` heading or `---` rule
 ---
 schema_version: 2
 last_manual_sync: 2026-10-05T18:00:00Z
-account_env: demo
+account_env: real
 ---
 
 ## EUR — Cash
@@ -123,11 +122,11 @@ account_env: demo
 
 Frontmatter:
 
-| Field              | Required | Meaning                                                                                                                                                                                                                                                             |
-| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schema_version`   | yes      | `2`. A file at `1` (without `Lots`) is refused: there is no reading of v1 and no migration                                                                                                                                                                          |
-| `last_manual_sync` | no       | ISO timestamp of the last sync; while there is no store the engine warns when it is older than `PORTFOLIO_STALE_DAYS`. With the store, staleness is that of the latest `snapshot` instead (see _Staleness_ below), and this field of the generated view is not read |
-| `account_env`      | no       | `demo` or `real`; recorded with each decision                                                                                                                                                                                                                       |
+| Field              | Required | Meaning                                                                                                                                     |
+| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema_version`   | yes      | `2`. Generated; there is no reading of a v1 file (without `Lots`) and no migration                                                          |
+| `last_manual_sync` | no       | ISO timestamp of the latest change of the store, generated and not read: staleness is that of the latest `snapshot` (see _Staleness_ below) |
+| `account_env`      | no       | Written when the store holds one, and not read: the account's environment is the variable `ACCOUNT_ENV` (`real` or `paper`, see the README) |
 
 The v1 to v2 change is incompatible and ships without a migration script: the
 owner is the only user, and rewrites the file by hand (an owner-approved
@@ -160,10 +159,9 @@ Rows whose ticker is empty, `—` or `-`, or whose `Volume` or `Avg price` is no
 number, are skipped.
 
 Lots table: one row per open [lot](glossary.md#lot), the units of one ticker
-bought in a single entry. With the store, `inbox:ingest` keeps it: a buy adds a row, a
+bought in a single entry. `inbox:ingest` keeps it: a buy adds a row, a
 sale shrinks the rows it consumes, first in, first out, and removes a row whose
-`Units` reach 0 (its history lives in the `exit` lines of the decision log). Before
-the store exists you write it by hand, once, for the first `inbox:ingest` to read; a
+`Units` reach 0 (its history lives in the `exit` lines of the decision log). A
 correction later is a correction commit (a split, a partial fill, a recording
 mistake, below). The first row is the header and columns are read
 **by name** (case-insensitive), in any order. All eleven are required; a missing
@@ -261,8 +259,8 @@ when:
   (the inbox writes `units` on every entry).
 
 Where portfolio and log are both read, `decisions:evaluate` refuses an
-inconsistent silo with an error naming the ticker and the entry id; with the store the lots change
-only through `inbox/`, so the way to correct them is a batch (without the store, fix `Lots` by hand).
+inconsistent silo with an error naming the ticker and the entry id; the lots change
+only through `inbox/`, so the way to correct them is a batch.
 `inbox:check` and `inbox:ingest` read the portfolio whole too (without the log) and refuse one whose
 `Volume` is not the sum of its lots. The
 heartbeat does not read the decision log: it only checks `Volume` against the lots, and it does
@@ -281,23 +279,13 @@ heartbeat and carry on with the lots counted as empty; unlike the heartbeat, the
 send no warning.
 
 With the store, a split is the `split` command of a batch (see _`inbox/*.yaml`_, below), which scales the lots and the
-position for you and writes a `split` line in the decision log. Only while there is no store, and the state is still
-this `portfolio.md`, is a stock split corrected by hand, in a correction commit, by scaling the lot
-by one ratio r > 0: `Units` and `Entry units` × r, `Entry price` and
-`Initial stop` ÷ r (a 2:1 split doubles the units and halves the prices). The
-check accepts a lot whose `Entry units`, `Entry price` and `Initial stop` differ
-from its entry in the decision log by one such common ratio, and refuses any
-other difference: only the units scaled, or the units and the price by
-different ratios, or a stop that was not scaled. The check cannot tell a wrong
-ratio from a right one, nor a split from a sale that was written to the
-decision log but not to `portfolio.md` (a stop between the two files); you
-catch both when you reconcile `Volume` with the broker.
-
-Write the split-adjusted `Entry price` and `Initial stop` at full precision
-(the original ÷ r, not rounded to the cent): the check compares them with the
-original within a tolerance of 1e-6, and the exits of a lot sold before and
-after the split are measured as one trade only if their snapshots differ by that
-same ratio.
+position for you and writes a `split` line in the decision log. The lots check recognises a lot a split scaled by one
+ratio r > 0: `Units` and `Entry units` × r, `Entry price` and `Initial stop` ÷ r (a 2:1 split doubles the units and
+halves the prices). It accepts a lot whose `Entry units`, `Entry price` and `Initial stop` differ from its entry in
+the decision log by one such common ratio, within a tolerance of 1e-6, and refuses any other difference: only the units
+scaled, or the units and the price by different ratios, or a stop that was not scaled. The check cannot tell a wrong
+ratio from a right one: you catch it when you reconcile `Volume` with the broker. The exits of a lot sold before and
+after the split are measured as one trade only if their snapshots differ by that same ratio.
 
 To correct a mistaken entry (a wrong ticker, price or units), the entry line
 stays in the decision log, so a lot deleted by hand would leave the silo
@@ -327,7 +315,7 @@ it. What it still records is the log line of a stop adjustment (`adjust_stop`), 
 ```json
 {
   "schema_version": 1,
-  "account_env": "demo",
+  "account_env": "real",
   "unmoved_batches": [],
   "pending_decisions": [],
   "resolved_rejections": [],
@@ -382,16 +370,15 @@ and each difference it found (empty when the broker and the engine agree); a sil
 one: the batches applied whose files are still in `inbox/`, and the decision-log lines of their trades not yet in
 `logs/decisions.jsonl`. `resolved_rejections` lists the [rejected batches](glossary.md#rejected-batch) that a later batch
 replaced or discarded (`file`, the `sha256` of its text, `how`, the batch that settled it as `by`, and `at`): a file of
-`inbox/rejected/` not listed there still awaits an answer (a store without the field settled none). `closed_escalations` lists the [pending escalations](glossary.md#pending-escalation) a `resolve` command closed (see _A pending escalation is closed by a command_, below); a file of `logs/pending/` not listed there is still open (a store without the field closed none). `starting_silos` (optional, #139) is the `silos` as the store began, from `portfolio.md`: what a correction and the repair apply the batches of `inbox/applied/` over (a store without it began empty). The reader is strict: a number that is not plain decimal, an amount in another currency, a
+`inbox/rejected/` not listed there still awaits an answer (a store without the field settled none). `closed_escalations` lists the [pending escalations](glossary.md#pending-escalation) a `resolve` command closed (see _A pending escalation is closed by a command_, below); a file of `logs/pending/` not listed there is still open (a store without the field closed none). `starting_silos` (optional, #139) is the `silos` as the store began: what a correction and the repair apply the batches of `inbox/applied/` over (a store without it began empty). The reader is strict: a number that is not plain decimal, an amount in another currency, a
 ticker that does not parse or another `schema_version` is refused, naming the file and the field, instead of read
 partially.
 
 **`portfolio.md` is generated from the store** in the tables of the format above (`Cash`, `Positions` and `Lots`
 per silo, EUR numbers with the decimal comma, USD with the point), with a note that it is generated. Nothing reads
-it as a source. While there is no store, `portfolio.md` is the state as before; the first `inbox:ingest` makes the
-store from it (it must read whole: a row that does not read is refused, not dropped), and from then on edits to
-`portfolio.md` are overwritten. Starting from scratch needs no `portfolio.md`: without one, and without a store,
-the first `deposit` of a currency creates its silo (see the `deposit` command below) and any other command is refused for having no silo. This slice was approved by the owner on 2026-11-05 in
+it as a source, and an edit to it is overwritten by the next change. The store starts empty: the first `deposit` of a
+currency creates its silo (see the `deposit` command below) and any other command is refused for having no silo; a flow
+that finds no store refuses it the same way. This slice was approved by the owner on 2026-11-05 in
 [#132](https://github.com/alvaromongon/finance-agent/issues/132) for agent work, without a migration, as the rest of
 the inbox format (see [#124](https://github.com/alvaromongon/finance-agent/issues/124)).
 
@@ -441,9 +428,7 @@ bad one), and names the corruption in every digest until the file reads. Do not 
 
 With the store, whether a silo is [stale](glossary.md#stale) comes from its latest `snapshot` (#138): the age of the day it
 is as of, against `PORTFOLIO_STALE_DAYS` (default 7), measured from the start of that day. The engine warns once per stale silo on each read (`the EUR silo has no snapshot of the broker, so it is stale`)
-and the [heartbeat](flows.md#heartbeat) digest names it. Seeding the store from a `portfolio.md` gives no snapshot, so a
-silo made from a file with no `last_manual_sync` is stale instead of synced at the moment of the seeding. While there is
-no store (the state is still `portfolio.md`) the `last_manual_sync` warning is the only one, until #143 removes that way.
+and the [heartbeat](flows.md#heartbeat) digest names it.
 
 ## `telemetry/prices-<ccy>.json`
 

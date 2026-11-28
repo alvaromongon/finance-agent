@@ -6,10 +6,10 @@
 // Usage: npm run decisions:chart
 //        (offline on the example brain: MARKET_DATA_PROVIDER=fixtures, see README)
 import "dotenv/config";
-import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
 import { loadEvaluationReport } from "./decisions-evaluation-run.js";
+import { writeGeneratedFile } from "./file-io.js";
 import { buildProposalSeries, renderProposalQualitySvg } from "./utils/decisions-chart.js";
 
 async function main(): Promise<void> {
@@ -17,8 +17,7 @@ async function main(): Promise<void> {
 
   const logsDir = join(config.paths.vaultProjectDir, "logs");
   const outPath = join(logsDir, "decisions-evaluation.svg");
-  await mkdir(logsDir, { recursive: true });
-  await writeFile(outPath, renderProposalQualitySvg(buildProposalSeries(report.evaluations)), "utf8");
+  await writeGeneratedFile(outPath, renderProposalQualitySvg(buildProposalSeries(report.evaluations)));
   console.log(`[decisions-chart] Saved to ${outPath}`);
 }
 

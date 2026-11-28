@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Decision } from "../decisions.js";
 import { lotsSection } from "./fixtures/lots.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const RETENTION = join(ROOT, "docs", "log-retention.md");
@@ -95,7 +96,7 @@ describe("after the quarter-archive program, inbox:ingest needs no archive", () 
     await mkdir(join(vault, "strategies"), { recursive: true });
     await writeFile(join(vault, "strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
     await writeFile(join(vault, "watchlist.md"), WATCHLIST_MD, "utf8");
-    await writeFile(join(vault, "portfolio.md"), PORTFOLIO_MD, "utf8");
+    await writeState(vault, PORTFOLIO_MD);
     process.env.VAULT_PROJECT_DIR = vault;
     delete process.env.DECISIONS_ARCHIVE_DIR;
     ({ ingestInbox } = await import("../inbox.js"));

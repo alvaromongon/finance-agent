@@ -8,25 +8,22 @@
 //
 // Usage: npm run screening:outcomes
 import "dotenv/config";
-import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { config } from "./config.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
-import { readTextFile } from "./utils/fs-text.js";
-import { parseScreeningLog } from "./utils/vault-parser.js";
 import { historyRangeCovering, loadClosedBars } from "./utils/forward-returns.js";
 import { evaluateRows, symbolsToFetch } from "./utils/screening-outcomes-helpers.js";
 import { renderScreeningOutcomes } from "./utils/screening-outcomes-render.js";
+import { readScreeningLog } from "./vault-io.js";
+import { writeGeneratedFile } from "./file-io.js";
 
 async function main(): Promise<void> {
   const now = new Date();
   const today = now.toISOString().slice(0, 10);
 
-  // Direct read without catch (unlike vault-io.readScreeningLog): with a
-  // wrongly resolved VAULT_PROJECT_DIR, an "empty" log would pass as a report
-  // without data instead of the path error it is.
-  const logPath = join(config.paths.vaultProjectDir, "screening-log.md");
-  const rows = parseScreeningLog(await readTextFile(logPath));
+  // A missing file is an error, not an empty history: with a wrongly resolved VAULT_PROJECT_DIR, an "empty" log would pass
+  // as a report without data instead of the path error it is.
+  const rows = await readScreeningLog({ required: true });
   if (rows.length === 0) {
     console.log("[screening-outcomes] screening-log.md has no evaluations to measure.");
     return;
@@ -41,7 +38,7 @@ async function main(): Promise<void> {
 
   const evaluated = evaluateRows(rows, barsBySymbol);
   const outPath = join(config.paths.vaultProjectDir, "logs", "screening-outcomes.md");
-  await writeFile(outPath, renderScreeningOutcomes(evaluated, today), "utf8");
+  await writeGeneratedFile(outPath, renderScreeningOutcomes(evaluated, today));
   console.log(`[screening-outcomes] Saved to ${outPath}`);
 }
 

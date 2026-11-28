@@ -9,6 +9,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entryLines, lotsSection, type HeldLot } from "./fixtures/lots.js";
+import { writeState } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -85,7 +86,7 @@ describe("a ticker written in another case is the same ticker", () => {
   const TCK_ROW = "| TCK | 2 | 100 | 100 | 0 | 80 |";
 
   const setUp = async (positions: string[], held: HeldLot[]) => {
-    await writeFile(path("portfolio.md"), portfolioMd(positions, held), "utf8");
+    await writeState(path(), portfolioMd(positions, held));
     await writeFile(path("logs", "decisions.jsonl"), entryLines("USD", held), "utf8");
   };
 
@@ -157,19 +158,18 @@ describe("a ticker written in another case is the same ticker", () => {
 
   it("an invalid ticker rejects the batch before anything is applied", async () => {
     await setUp([TCK_ROW], [TCK_LOT]);
-    const before = [await read("portfolio.md"), await read("logs", "decisions.jsonl")];
+    const before = [await read("state", "portfolio.json"), await read("logs", "decisions.jsonl")];
     for (const ticker of ["TC|K", "TCK ; rm", "-", "^.-", "A..B", ".A"]) {
       const result = await ingest(batch(BUY_TCK(JSON.stringify(ticker))));
       assert.equal(result.exitCode, 1, ticker);
       assert.match(result.lines.join("\n"), /a ticker (has letters|must not)/, ticker);
     }
-    assert.deepEqual([await read("portfolio.md"), await read("logs", "decisions.jsonl")], before);
-    await assert.rejects(read("state", "portfolio.json"), /ENOENT/, "no store was written");
+    assert.deepEqual([await read("state", "portfolio.json"), await read("logs", "decisions.jsonl")], before);
   });
 
   it("a hand-written lot on `tck` matches the TCK entry of the decision log, with no message", async () => {
     const text = portfolioMd(["| tck | 2 | 100 | 100 | 0 | 80 |"], [{ ...TCK_LOT, ticker: "tck" }]);
-    await writeFile(path("portfolio.md"), text, "utf8");
+    await writeState(path(), text);
     await writeFile(path("logs", "decisions.jsonl"), entryLines("USD", [TCK_LOT]), "utf8");
 
     const portfolio = store.requireReadable(await store.readPortfolio("USD"));
@@ -190,48 +190,28 @@ describe("a ticker written in another case is the same ticker", () => {
   });
 
   it("a watchlist entry written in lower case reads as its upper-case value", async () => {
-    const [entry] = await vaultIo.readWatchlist("USD");
+    const [entry] = await vaultIo.readWatchlistSkippingBadTickers("USD");
     assert.equal(entry.ticker, "TCK");
   });
 
-  it("a watchlist entry that is not a ticker is refused, naming the file", async () => {
+  it("a watchlist entry that is not a ticker is skipped with a warning naming the file and the entry", async () => {
     await writeFile(path("watchlist.md"), WATCHLIST_MD.replace("ticker: tck", 'ticker: "TC|K"'), "utf8");
-    await assert.rejects(() => vaultIo.readWatchlist("USD"), /watchlist\.md: entry 1: a ticker has letters/);
+    const skipped: string[] = [];
+    assert.deepEqual(await vaultIo.readWatchlistSkippingBadTickers("USD", (m) => skipped.push(m)), []);
+    assert.match(skipped.join("\n"), /watchlist\.md: entry 1: a ticker has letters/);
   });
 
-  it("a Positions row that is not a ticker is refused, naming the section", async () => {
-    await writeFile(path("portfolio.md"), portfolioMd(["| TC;K | 2 | 100 | 100 | 0 | 80 |"], []), "utf8");
-    await assert.rejects(
-      () => store.readPortfolio("USD").then(store.requireReadable),
-      /## USD — Positions: Ticker "TC;K"/,
-    );
-  });
-
-  it("a Positions row with two dots in a row or a leading dot is refused like any other non-ticker", async () => {
-    for (const bad of ["A..B", ".A"]) {
-      await writeFile(path("portfolio.md"), portfolioMd([`| ${bad} | 2 | 100 | 100 | 0 | 80 |`], []), "utf8");
-      await assert.rejects(
-        () => store.readPortfolio("USD").then(store.requireReadable),
-        (error: Error) => {
-          assert.ok(error.message.includes(`## USD — Positions: Ticker "${bad}"`), error.message);
-          assert.match(error.message, /two dots in a row|start with a dot/);
-          return true;
-        },
-      );
+  it("a store with a ticker that does not read is refused by every reader, naming the file and the field", async () => {
+    for (const bad of ["TC;K", "A..B", ".A", "M&M.NS"]) {
+      await setUp([TCK_ROW], [TCK_LOT]);
+      const doc = JSON.parse(await read("state", "portfolio.json"));
+      doc.silos.USD.positions[0].ticker = bad;
+      await writeFile(path("state", "portfolio.json"), JSON.stringify(doc), "utf8");
+      const refused = new RegExp(`state/portfolio\\.json: silos\\.USD\\.positions\\[0\\]\\.ticker`);
+      await assert.rejects(() => store.readPortfolio("USD"), refused, bad);
+      const { loadEvaluationReport } = await import("../decisions-evaluation-run.js");
+      await assert.rejects(() => loadEvaluationReport("[test]"), refused, bad);
     }
-  });
-
-  it("decisions:evaluate reads Positions strictly: a row that is not a ticker is refused", async () => {
-    await setUp([TCK_ROW, "| M&M.NS | 1 | 5 | 5 | 0 | 4 |"], [TCK_LOT]);
-    const { loadEvaluationReport } = await import("../decisions-evaluation-run.js");
-    await assert.rejects(() => loadEvaluationReport("[test]"), /## USD — Positions: Ticker "M&M\.NS"/);
-  });
-
-  it("a Lots row that is not a ticker is skipped with its reason", async () => {
-    await writeFile(path("portfolio.md"), portfolioMd([], [{ ticker: "TC;K", units: 1, price: 10 }]), "utf8");
-    const portfolio = store.requireReadable(await store.readPortfolio("USD"));
-    assert.deepEqual(portfolio.lots, []);
-    assert.match(portfolio.skippedLotRows?.[0]?.message ?? "", /Ticker "TC;K" does not read/);
   });
 
   it("the analyst's recommendation and the briefing's proposals read their tickers parsed", async () => {
@@ -261,7 +241,7 @@ describe("a ticker written in another case is the same ticker", () => {
   });
 
   it("the removal list of the briefing keeps the tickers and drops what is not one", async () => {
-    const { extractRetireList } = await import("../utils/vault-parser.js");
+    const { extractRetireList } = await import("../utils/briefing-report.js");
     assert.deepEqual(extractRetireList("## AUTOMATED_ACTIONS\nRETIRE: hal, SGO.PA, T;K, "), ["HAL", "SGO.PA"]);
   });
 

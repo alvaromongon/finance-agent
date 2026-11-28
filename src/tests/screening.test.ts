@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { parseScreeningLog, extractRetireList, extractPlanSummary } from "../utils/vault-parser.js";
+import { parseScreeningLog } from "../utils/vault-parser.js";
+import { extractRetireList, extractPlanSummary } from "../utils/briefing-report.js";
 
 // ── parseScreeningLog ─────────────────────────────────────────────────────────
 

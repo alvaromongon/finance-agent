@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
+import { writeState } from "./TestDoubles/state.js";
 
 /** The part of `state/portfolio.json` these tests read. */
 interface StoreDoc {
@@ -77,7 +78,7 @@ describe("the correct command", () => {
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
     // The store starts empty: everything it holds came through a batch, which is what a replay gives back.
-    await writeFile(dir("portfolio.md"), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }), "utf8");
+    await writeState(dir(), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }));
     await writeFile(dir("watchlist.md"), watchlistMd([["SAP.DE", "EUR"]]), "utf8");
   });
 
