@@ -1,10 +1,9 @@
 # Input format
 
 The engine reads its state from files in the project directory (`VAULT_PROJECT_DIR`). The portfolio
-is the engine's own store, `state/portfolio.json`, written only by the engine, and `portfolio.md` is a
-read-only view generated from it ([below](#stateportfoliojson)); until the first
-[`inbox:ingest`](#inboxyaml) makes the store, `portfolio.md` is still the state. The other files are
-Markdown. This document is the contract for those files: their
+is the engine's own store, `state/portfolio.json`, written only by the engine from the batches in
+[`inbox/`](#inboxyaml), and `portfolio.md` is a read-only view generated from it
+([below](#portfoliomd)). The other files are Markdown. This document is the contract for those files: their
 structure is fixed, in English and versioned, and independent of the output
 language (`OUTPUT_LANGUAGE`). Prose around the parsed parts is free: write it in
 any language.
@@ -24,7 +23,7 @@ file's format does not touch the others. The engine refuses a file without
 `schema_version` or with a version other than the one it reads for that file,
 naming the file and the expected version in the error, instead of reading it
 partially. An incompatible change to a file's format bumps its version and
-ships with a migration script, except where its section says otherwise. The
+ships with a migration script, except for the exceptions listed below. The
 `version` in `strategies/base.md` is the version of the trading rules, not of
 this format.
 
@@ -45,6 +44,16 @@ this format.
 Files that are only passed to the model as text are not parsed, so they carry
 no `schema_version`.
 
+The exceptions to that rule are owner-approved, each in the issue it names:
+
+- `portfolio.md` v2 (the `Lots` section) shipped without a migration ([#27](https://github.com/alvaromongon/finance-agent/issues/27)).
+- The ticker rule narrowed in [#93](https://github.com/alvaromongon/finance-agent/issues/93) (`..` and a leading dot refused)
+  shipped without a version bump (2026-10-26).
+- `watchlist.md` became a view generated from the store, without a migration or a version bump
+  ([#140](https://github.com/alvaromongon/finance-agent/issues/140), 2026-11-26).
+- The inbox and the store are new formats with no earlier version, so they ship without a migration
+  ([#124](https://github.com/alvaromongon/finance-agent/issues/124) › _Decisions_).
+
 Each flow that reasons needs its own prompt in `routines/`. There are no
 built-in defaults: a missing prompt fails with the example to copy.
 
@@ -58,13 +67,11 @@ built-in defaults: a missing prompt fails with the example to copy.
 `decision:record` need no prompt; `heartbeat` needs one only when it escalates.
 
 A [ticker](glossary.md#ticker) in any file is read case-insensitively and written in upper case:
-`tck` in `portfolio.md`, the watchlist, the screening universe or the decision log reads as `TCK`
+`tck` in the watchlist, the screening universe, a batch or the decision log reads as `TCK`
 (a row the engine writes, or an entry it adds, carries the upper-case ticker). A ticker has
 letters, digits and `. - ^ =` only (`BRK-B`, `EXSA.DE`, `^GSPC`, `EURUSD=X`), with at least one
 letter or digit, and no two dots in a row and no leading dot (`A..B`, `..A` and
-`.A` are refused; this narrowing of the pattern shipped without a `schema_version` bump because the
-owner approved it in [#93](https://github.com/alvaromongon/finance-agent/issues/93) on 2026-10-26; the
-`portfolio.md` v2 change, by contrast, bumped the version and shipped without a migration). A
+`.A` are refused; one of the exceptions to the version rule listed above). A
 ticker outside that pattern (`TC|K`, `M&M.NS`, `A..B`) is never silently
 accepted, and a typo there must never switch off the stop alerts
 ([ADR-0015](decisions/0015-open-lots-live-in-the-portfolio.md)). In general, a row or entry whose
@@ -79,33 +86,30 @@ Two cases are the same everywhere:
 - A `benchmark` whose ticker does not parse is dropped from its decision-log line with a console
   warning, and the decision is kept.
 
-Numbers in tables accept European (`1.234,56 €`) or US (`$1,234.56`)
-notation. `—`, `-` or `TBD` mean "no value".
-A number too large to count in cents (`1e307`) is also read as "no value", but the
-heartbeat names it: a `Positions` `P/L` (read as 0, the row is still watched), `Available cash` (0) or
-`Total cash` (absent) holding one is reported in the digest, in every run while it lasts. An `Entry costs`
-cell that large makes its `Lots` row skipped (see below). No `schema_version` change.
-
 ## `portfolio.md`
 
-A view the engine generates from the [store](#stateportfoliojson) after each change; it is not state and nothing reads
-it. A buy, a sale or a cash flow is told to the engine with a batch in `inbox/` ([below](#inboxyaml)). One `Cash`, one `Positions` and one `Lots`
-section per currency (`EUR`, `USD`), with an em dash, en dash or hyphen between
-currency and section name. A section ends at the next `##` heading or `---` rule.
+A view the engine generates from the [store](#stateportfoliojson) after each change: it is not state and nothing reads it,
+and a note at its top says so. An edit to it is overwritten by the next change. A buy, a sale or a cash flow is told to
+the engine with a batch in `inbox/` ([below](#inboxyaml)), and a data repository starts from a deposit batch, with no
+`portfolio.md`. It has one `Cash`, one `Positions` and one `Lots` section per currency the store holds (`EUR`, `USD`),
+EUR numbers with the decimal comma and USD with the point.
 
 ```markdown
 ---
 schema_version: 2
-last_manual_sync: 2026-10-05T18:00:00Z
-account_env: real
+last_manual_sync: 2026-10-05T18:00:00.000Z
 ---
+
+# Portfolio
+
+Generated by the engine from `state/portfolio.json`: do not edit it, the next change overwrites it.
+To change the portfolio, drop a batch of commands in `inbox/` (`docs/input-format.md`).
 
 ## EUR — Cash
 
 | Item           | Value      |
 | -------------- | ---------- |
 | Available cash | 1.200,00 € |
-| Total cash     | 1.572,80 € |
 
 ## EUR — Positions
 
@@ -120,180 +124,10 @@ account_env: real
 | SAP.DE | 20260915-sapde-entry-example | 2026-09-15 | 2     | 2           | 180,00      | 168,00       | —           | sistema | 1.0           | —                |
 ```
 
-Frontmatter:
-
-| Field              | Required | Meaning                                                                                                                                     |
-| ------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schema_version`   | yes      | `2`. Generated; there is no reading of a v1 file (without `Lots`) and no migration                                                          |
-| `last_manual_sync` | no       | ISO timestamp of the latest change of the store, generated and not read: staleness is that of the latest `snapshot` (see _Staleness_ below) |
-| `account_env`      | no       | Written when the store holds one, and not read: the account's environment is the variable `ACCOUNT_ENV` (`real` or `paper`, see the README) |
-
-The v1 to v2 change is incompatible and ships without a migration script: the
-owner is the only user, and rewrites the file by hand (an owner-approved
-exception to the rule above; see
-[ADR-0015](decisions/0015-open-lots-live-in-the-portfolio.md)).
-
-The three sections are required for each currency; a missing one is an error
-rather than an empty silo. Cash rows, matched by the first cell
-(case-insensitive); other rows are ignored:
-
-| Row              | Required                  | Meaning                                                                                                |
-| ---------------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `Available cash` | yes (missing row → error) | Cash free to trade today. Not a number (`TBD`, `—`) → 0                                                |
-| `Total cash`     | no                        | Account cash including what pending orders hold; used for the silo value. Defaults to `Available cash` |
-
-Positions table: the first row is the header and columns are read **by
-name** (case-insensitive), in any order. All six are required; a missing one
-is an error. Extra columns are ignored.
-
-| Column          | Meaning                                                     |
-| --------------- | ----------------------------------------------------------- |
-| `Ticker`        | Yahoo Finance symbol                                        |
-| `Volume`        | Units held; fractions allowed. The sum of its lots' `Units` |
-| `Avg price`     | Average entry price                                         |
-| `Current price` | Rewritten by the engine on each heartbeat                   |
-| `P/L`           | Rewritten by the engine on each heartbeat                   |
-| `Stop loss`     | Active stop, or `—`                                         |
-
-Rows whose ticker is empty, `—` or `-`, or whose `Volume` or `Avg price` is not a
-number, are skipped.
-
-Lots table: one row per open [lot](glossary.md#lot), the units of one ticker
-bought in a single entry. `inbox:ingest` keeps it: a buy adds a row, a
-sale shrinks the rows it consumes, first in, first out, and removes a row whose
-`Units` reach 0 (its history lives in the `exit` lines of the decision log). A
-correction later is a correction commit (a split, a partial fill, a recording
-mistake, below). The first row is the header and columns are read
-**by name** (case-insensitive), in any order. All eleven are required; a missing
-one is an error. An empty table (header only, or `—` rows) is a silo with no
-open lots.
-
-| Column             | Meaning                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| `Ticker`           | Ticker of the position the lot belongs to; the one of its entry in the decision log              |
-| `Entry id`         | Id of the `entry` line in the decision log that opened the lot                                   |
-| `Date`             | Entry date, `YYYY-MM-DD`                                                                         |
-| `Units`            | Units of the lot still open                                                                      |
-| `Entry units`      | Units the entry bought                                                                           |
-| `Entry price`      | Price of the entry                                                                               |
-| `Initial stop`     | Stop at entry, the base of R; `—` if there was none                                              |
-| `Entry costs`      | Costs of the entry in the silo currency; `—` if none                                             |
-| `Origin`           | `sistema` or `propietario`                                                                       |
-| `Rules version`    | `version` of `strategies/base.md` in force at the entry                                          |
-| `Rules violations` | The rules the entry broke, comma-separated (for example `no_stop, overrode_block`); `—` for none |
-
-The `exit` lines `inbox:ingest` writes for a sale carry, per lot, an `amount`
-that is that exit's exact share of the sale amount and can have sub-cent
-decimals (owner decision of 2026-10-22 in #27). The sale amount (`units × price`)
-is to the cent unless that rounds to 0.00, and then it is exact. The `amount` of an
-exit is the one amount the decision log accepts as 0: the exit of a lot whose
-share rounds to nothing at 8 decimals (a dust lot) is recorded with an `amount` of
-0, so the lot is closed in the log as it is in the state, and no `entry` stays open
-in it (#152).
-
-A row of `—` (or empty cells) and a repeated header are not lots and are ignored.
-Any other row that does not read as a lot is **skipped**: it does not count towards
-its position's `Volume`, and the lots check reports it with its row number, its `Ticker` and
-`Entry id` (when it has them) and the reason, for example
-`portfolio.md (USD): Lots row 2 (XOM, xom-1): Origin "Sistema" is not sistema or propietario (write it "sistema"); the row is skipped`.
-The reasons:
-
-- no `Entry id`, or no `Ticker`;
-- `Units`, `Entry units` or `Entry price` is not a number (including empty);
-- `Origin` is not `sistema` or `propietario`. It matches exactly, in lower case,
-  because it is compared with the entry's in the decision log, which writes it so;
-  the message says which case to write. (Column headers, which you type, match any case);
-- `Entry costs` is a number too large to count in cents (`1e307`; the reason reads `Entry costs "1e307" is too large to count in cents`);
-- `Date` is not `YYYY-MM-DD`;
-- `Rules version` is empty, `—` or `-` (`TBD` is kept as text and reads as a version).
-
-A skipped row is a problem like any other of the checks below: some commands refuse the silo,
-naming it, and the heartbeat warns.
-A missing column is an error, not a skipped row: a file written before the
-`Ticker` column existed is refused with `add a "Ticker" column, first, to
-"## <CCY> — Lots"`.
-
-A table can be split by blank lines or notes: the first table line of a section is
-its header and the other table lines are its rows, wherever they are. The engine
-reads it as one table. The heartbeat updates the `Current price` and `P/L` cells
-of the `Positions` rows it prices and upper-cases their `Ticker`; the other rows stay in place.
-
-A ticker is on one `Positions` row: the lots check refuses a
-silo that has the ticker on several (merge them into one row; see below), and the
-heartbeat warns of it, while it prices every row of a ticker (the `Volume` check sums them all).
-
-The amount of a sale is shared across the lots it consumes to 8 decimals, so a lot whose
-share is under the [dust limit](glossary.md#money) gets an `amount` of 0 (recorded as such, above).
-Sharing these exact amounts is exact up to about 90 million of the silo currency; beyond
-that the total itself is no longer exact. Amounts in reports and emails mostly go through one
-shared money formatting (`formatMoney` in `src/money.ts`), but a few places (the digest P/L, the
-sizing ticket, the Monday briefing) write numbers their own way; locale formatters remain for
-prices, stops and profit and loss: `fmtEU` (`src/utils/portfolio-writer.ts`) for the `Current price` and `P/L`
-cells the heartbeat writes in `portfolio.md`, always in German notation (`1.234,56`) whatever the
-silo's notation, and `formatNumber` (`src/i18n/index.ts`) for the prices, stops and profit and loss
-of the heartbeat digest and for the R multiples of the charts
-([ADR-0017](decisions/0017-money-is-a-domain-value-in-whole-cents.md)).
-
-The lots must add up to the positions and agree with the decision log
-(`logs/decisions.jsonl` and any archived quarter). A silo is **inconsistent**
-when:
-
-- a ticker is on several `Positions` rows (the message names the ticker and the
-  rows as written, `tck` and `TCK` being the same ticker; merge them into one row);
-- a position's `Volume` is not the sum of the `Units` of its lots (a position
-  with no lots, or lots of a ticker with no position row, count too). A ticker
-  with a `Lots` row that does not read gets only the message of that row: fix it
-  first, the `Volume` and "no lot" messages that follow from it are left out;
-- a lot has more `Units` than `Entry units`, or an `Entry id` is on two rows;
-- a lot's `Entry id` is not an `entry` of that currency in the decision log, its
-  `Ticker` is not the ticker of that entry, or its entry price, entry units,
-  initial stop, entry costs (to the cent; a value against an empty cell is a
-  difference), date, origin, rules version or rules violations differ from the
-  entry's. The `Entry costs` of a lot are the whole entry's, also after a split
-  or a partial sale. To correct them, correct the entry's line in the decision
-  log too, in a correction commit ([ADR-0006](decisions/0006-single-append-only-decision-log.md));
-  or
-- an entry in the decision log is still open and has no lot. An entry is open
-  until an exit that cites it has `lot_units_left` 0. An entry whose log line has
-  no `units` was recorded before the lots existed and is not checked
-  (the inbox writes `units` on every entry).
-
-Where portfolio and log are both read, `decisions:evaluate` refuses an
-inconsistent silo with an error naming the ticker and the entry id; the lots change
-only through `inbox/`, so the way to correct them is a batch.
-`inbox:check` and `inbox:ingest` read the portfolio whole too (without the log) and refuse one whose
-`Volume` is not the sum of its lots. The
-heartbeat does not read the decision log: it only checks `Volume` against the lots, and it does
-not refuse the file either. It keeps watching the positions (stops, `Volume`, `Avg price`) and raises
-a warning in its output and in the digest, because a typo must not switch off
-the stop alerts. That includes a `Lots` table that does not read (a misspelled or
-missing column in its header) and a `Lots` section that is missing (a misspelled
-heading, or a deleted empty section): the warning names `portfolio.md` and the
-section (`## USD — Lots`), and the lots count as empty for that run. The warning
-is not deduplicated: it is in every digest while the problem lasts. A missing
-`Cash` or `Positions` section still stops the heartbeat, as every other problem of
-the file. `decisions:evaluate` keeps the strict reader: it refuses a `Lots` table or
-section that does not read. `pending:record`, the Monday briefing and the weekly
-screening use positions, cash and silo value only, so they read the file like the
-heartbeat and carry on with the lots counted as empty; unlike the heartbeat, they
-send no warning.
-
-With the store, a split is the `split` command of a batch (see _`inbox/*.yaml`_, below), which scales the lots and the
-position for you and writes a `split` line in the decision log. The lots check recognises a lot a split scaled by one
-ratio r > 0: `Units` and `Entry units` × r, `Entry price` and `Initial stop` ÷ r (a 2:1 split doubles the units and
-halves the prices). It accepts a lot whose `Entry units`, `Entry price` and `Initial stop` differ from its entry in
-the decision log by one such common ratio, within a tolerance of 1e-6, and refuses any other difference: only the units
-scaled, or the units and the price by different ratios, or a stop that was not scaled. The check cannot tell a wrong
-ratio from a right one: you catch it when you reconcile `Volume` with the broker. The exits of a lot sold before and
-after the split are measured as one trade only if their snapshots differ by that same ratio.
-
-To correct a mistaken entry (a wrong ticker, price or units), the entry line
-stays in the decision log, so a lot deleted by hand would leave the silo
-refused (an open entry with no lot). Correct it in a correction commit
-([ADR-0006](decisions/0006-single-append-only-decision-log.md)): fix or remove the entry's
-line in `logs/decisions.jsonl` (the ADR's dedicated commit, made when no
-automated run is in flight) together with its lot in `Lots` and `Volume` in
-`Positions`, in the same commit, so the log and the portfolio agree again.
+The frontmatter has `schema_version` (`2`) and `last_manual_sync`, the latest `synced_at` of the store's silos, and an
+`account_env` line when the store holds one; none is read. The cells are the store's, as [below](#stateportfoliojson)
+explains, except `Current price` and `P/L`, which show the last prices of [telemetry](#telemetryprices-ccyjson) over the
+positions they were seen against.
 
 ## `state/portfolio.json`
 
@@ -315,7 +149,6 @@ it. What it still records is the log line of a stop adjustment (`adjust_stop`), 
 ```json
 {
   "schema_version": 1,
-  "account_env": "real",
   "unmoved_batches": [],
   "pending_decisions": [],
   "resolved_rejections": [],
@@ -325,6 +158,7 @@ it. What it still records is the log line of a stop adjustment (`adjust_stop`), 
       "synced_at": "2026-11-12T09:00:00.000Z",
       "reconciled": {
         "date": "2026-11-12",
+        "recorded_on": "2026-11-13",
         "differences": [
           { "kind": "cash", "broker": "1052.00 EUR", "engine": "1049.00 EUR" },
           { "kind": "position", "ticker": "KO", "broker": "3", "engine": "0" }
@@ -364,23 +198,67 @@ it. What it still records is the log line of a stop adjustment (`adjust_stop`), 
 Numbers are plain decimal text, never an exponent (`0.00000001`, not `1e-8`), and every amount of money is its
 number and its currency (`1049.00 EUR`, whole cents, the silo's own currency); prices, units and stops carry no
 currency, the silo's is theirs. A silo the portfolio does not have is absent. `synced_at` is when a command last
-changed the silo. `reconciled` is the latest `snapshot` of the silo (#138), written by `inbox:ingest`: the day it is as of
-and each difference it found (empty when the broker and the engine agree); a silo that was never reconciled has none
-(an optional field of version 1: a store without it is a silo with no snapshot). `unmoved_batches` and `pending_decisions` are what a run that stopped halfway left for the next
+changed the silo. `reconciled` holds the latest `snapshot` of the silo (#138), written by `inbox:ingest`: the day it is as of (`date`), the
+day it was recorded (`recorded_on`) and each difference it found (empty when the broker and the engine agree); a silo
+that was never reconciled has none (an optional field of version 1: a store without it is a silo with no snapshot). `unmoved_batches` and `pending_decisions` are what a run that stopped halfway left for the next
 one: the batches applied whose files are still in `inbox/`, and the decision-log lines of their trades not yet in
 `logs/decisions.jsonl`. `resolved_rejections` lists the [rejected batches](glossary.md#rejected-batch) that a later batch
 replaced or discarded (`file`, the `sha256` of its text, `how`, the batch that settled it as `by`, and `at`): a file of
 `inbox/rejected/` not listed there still awaits an answer (a store without the field settled none). `closed_escalations` lists the [pending escalations](glossary.md#pending-escalation) a `resolve` command closed (see _A pending escalation is closed by a command_, below); a file of `logs/pending/` not listed there is still open (a store without the field closed none). `starting_silos` (optional, #139) is the `silos` as the store began: what a correction and the repair apply the batches of `inbox/applied/` over (a store without it began empty). The reader is strict: a number that is not plain decimal, an amount in another currency, a
 ticker that does not parse or another `schema_version` is refused, naming the file and the field, instead of read
-partially.
+partially. A store written earlier may hold an `account_env`: it is kept and not read, because the account's environment
+is the variable `ACCOUNT_ENV` (`real` or `paper`, see [configuration](../README.md#configuration-step-by-step)).
 
-**`portfolio.md` is generated from the store** in the tables of the format above (`Cash`, `Positions` and `Lots`
-per silo, EUR numbers with the decimal comma, USD with the point), with a note that it is generated. Nothing reads
-it as a source, and an edit to it is overwritten by the next change. The store starts empty: the first `deposit` of a
+**`portfolio.md` is generated from the store** ([above](#portfoliomd)). The store starts empty: the first `deposit` of a
 currency creates its silo (see the `deposit` command below) and any other command is refused for having no silo; a flow
 that finds no store refuses it the same way. This slice was approved by the owner on 2026-11-05 in
 [#132](https://github.com/alvaromongon/finance-agent/issues/132) for agent work, without a migration, as the rest of
 the inbox format (see [#124](https://github.com/alvaromongon/finance-agent/issues/124)).
+
+### Lots
+
+A [lot](glossary.md#lot) is the units of one ticker bought in a single entry: one entry of `lots` in a silo (the `Lots`
+table of the view). `inbox:ingest` keeps them: a buy adds a lot, a sale shrinks the lots it consumes, first in, first
+out, and removes a lot whose `units` reach 0 (its history lives in the `exit` lines of the decision log). A correction is
+the `correct` command ([below](#inboxyaml)). The fields:
+
+| Field              | Meaning                                                                             |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `entry_id`         | Id of the `entry` line in the decision log that opened the lot                      |
+| `ticker`           | Ticker of the position the lot belongs to; the one of its entry in the decision log |
+| `date`             | Entry date, `YYYY-MM-DD`                                                            |
+| `units`            | Units of the lot still open                                                         |
+| `entry_units`      | Units the entry bought                                                              |
+| `entry_price`      | Price of the entry                                                                  |
+| `initial_stop`     | Stop at entry, the base of R; none if there was none                                |
+| `entry_costs`      | Costs of the entry in the silo currency; none if none                               |
+| `origin`           | `sistema` or `propietario`                                                          |
+| `rules_version`    | `version` of `strategies/base.md` in force at the entry                             |
+| `rules_violations` | The rules the entry broke (for example `no_stop`, `overrode_block`); empty for none |
+
+The lots must add up to the positions and agree with the decision log (`logs/decisions.jsonl` and any archived quarter).
+A silo is **inconsistent** when:
+
+- a ticker is on several positions;
+- a position's `volume` is not the sum of the `units` of its lots (a position with no lots, or lots of a ticker with no
+  position, count too);
+- a lot has more `units` than `entry_units`, or an `entry_id` is on two lots;
+- a lot's `entry_id` is not an `entry` of that currency in the decision log, its `ticker` is not the ticker of that
+  entry, or its entry price, entry units, initial stop, entry costs (to the cent; a value against none is a difference),
+  date, origin, rules version or rules violations differ from the entry's. The `entry_costs` of a lot are the whole
+  entry's, also after a split or a partial sale. A lot whose entry units, entry price and initial stop differ from its
+  entry's by one common ratio, within 1e-6, is a lot a [split](#inboxyaml) scaled, not a difference; or
+- an entry in the decision log is still open and has no lot. An entry is open until an exit that cites it has
+  `lot_units_left` 0. An entry whose log line has no `units` was recorded before the lots existed and is not checked
+  (the inbox writes `units` on every entry).
+
+Only `decisions:evaluate` refuses an inconsistent silo, with an error naming the ticker and the entry id. The
+heartbeat does not read the decision log: it only checks `volume` against the lots, and it does not refuse the store
+either. It keeps watching the positions (stops, `volume`, `avg_price`) and raises a warning in its output and in the
+digest, because a problem must not switch off the stop alerts. The warning is not deduplicated: it is in every digest
+while the problem lasts. `pending:record`, the Monday briefing and the weekly screening use positions, cash and silo
+value only: they ignore the lots and send no warning. The lots change only through `inbox/`, so the way to correct
+them is a batch.
 
 ### The watchlist in the store
 
@@ -397,7 +275,7 @@ watchlist seeds it from `watchlist.md` (no file is an empty list; a file that ca
 another `schema_version` stops the whole ingest, naming it; `inbox:check` goes on with an empty list). A ticker written twice
 keeps its first entry, an entry whose `currency` is not EUR or USD is left out, a horizon that is not `short` or `medium` is
 `medium`, and each is warned of. From then on **every reader reads the store**: the heartbeat (from the last readable copy when the store does not
-read, as for the portfolio), the briefing, the screening and `pending:resolve`. The flows never edit it: the
+read, as for the portfolio), the briefing, the screening and `pending:record`. The flows never edit it: the
 screening and the Monday briefing drop their proposals in `inbox/` ([below](#watch-and-stop_watching)), and the watchlist
 comes with the store into every retry of a lost [state write](glossary.md#compare-and-swap), which reads the store
 again, so a retried `inbox:ingest` judges a batch against the watchlist the other run left.
@@ -426,7 +304,7 @@ bad one), and names the corruption in every digest until the file reads. Do not 
 
 ### Staleness
 
-With the store, whether a silo is [stale](glossary.md#stale) comes from its latest `snapshot` (#138): the age of the day it
+Whether a silo is [stale](glossary.md#stale) comes from its latest `snapshot` (#138): the age of the day it
 is as of, against `PORTFOLIO_STALE_DAYS` (default 7), measured from the start of that day. The engine warns once per stale silo on each read (`the EUR silo has no snapshot of the broker, so it is stale`)
 and the [heartbeat](flows.md#heartbeat) digest names it.
 
@@ -558,7 +436,7 @@ workflow, so the daily run of the inbox workflow does), and a rejected one is na
 (`tesis/`) stay hand-editable text: a flow that retires a ticker still archives its thesis when it proposes it.
 
 **The engine drops batches too ([#136](https://github.com/alvaromongon/finance-agent/issues/136)).** The stops it
-proposes (`ADJUST_STOP` from the heartbeat, `pending:resolve` and the Monday briefing) are dropped as a new file,
+proposes (`ADJUST_STOP` from the heartbeat, `pending:record` and the Monday briefing) are dropped as a new file,
 `<date>-heartbeat-<ccy>-stops.yaml`, `<date>-pending-stops.yaml` or `<date>-monday-briefing-stops.yaml` (`-2`, `-3`
 when the name is taken), holding one `set_stop` per proposal, the ticker quoted and the price a plain decimal with its
 currency, under two comment lines that say who wrote it. It is an ordinary batch: `inbox:check` and `inbox:ingest`
@@ -581,7 +459,7 @@ where a lot it opened would end with an initial stop at or above its entry price
 stop comes from a `set_stop` of the batch or, in a scale-in with no `set_stop`, from the stop the position
 already had. One error per `set_stop` (or per position, when the stop is not the batch's) names the lots it
 breaks, their entry prices and the stop, and where it comes from: the `set_stop`, a command of an earlier file, or
-`portfolio.md`. A `set_stop` above the entry price of a position with no lot opened in the batch is accepted:
+the stop the store already holds. A `set_stop` above the entry price of a position with no lot opened in the batch is accepted:
 that is a trailing stop.
 The rule was approved by the owner on 2026-11-10 in [#159](https://github.com/alvaromongon/finance-agent/issues/159),
 without a migration. `inbox:check` and `inbox:ingest` warn, without failing, about every position a batch touches (by a
