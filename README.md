@@ -100,12 +100,12 @@ jobs:
   heartbeat:
     permissions:
       contents: read
-    uses: alvaromongon/finance-agent/.github/workflows/heartbeat.yml@v0.2.0
+    uses: alvaromongon/finance-agent/.github/workflows/heartbeat.yml@v0.2.1
     with:
       currency: EUR
       data-path: finance-agent # where your brain lives in this repo
       engine-repository: alvaromongon/finance-agent
-      engine-ref: v0.2.0
+      engine-ref: v0.2.1
       output-language: en
       reference-ticker-eur: ${{ vars.REFERENCE_TICKER_EUR }}
       reference-ticker-usd: ${{ vars.REFERENCE_TICKER_USD }}
@@ -121,7 +121,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      - uses: alvaromongon/finance-agent/.github/actions/commit-changes@v0.2.0
+      - uses: alvaromongon/finance-agent/.github/actions/commit-changes@v0.2.1
         with:
           artifact: ${{ needs.heartbeat.outputs.changes-artifact }}
           paths: finance-agent/logs/ finance-agent/portfolio.md finance-agent/telemetry/ finance-agent/state/config/

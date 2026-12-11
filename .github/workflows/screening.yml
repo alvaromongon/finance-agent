@@ -100,7 +100,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: _engine/${{ inputs.engine-dir }}/package-lock.json
+          cache-dependency-path: ${{ inputs.engine-dir == '.' && '_engine' || format('_engine/{0}', inputs.engine-dir) }}/package-lock.json
 
       - name: Install deps
         working-directory: _engine/${{ inputs.engine-dir }}
