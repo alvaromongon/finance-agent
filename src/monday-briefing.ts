@@ -17,6 +17,7 @@
 // ANALYST_PROVIDER=api (or unset) it calls the API; with "handoff" it fails
 // explicitly so the API is not spent by accident.
 import { messages, responseLanguageInstruction } from "./i18n/index.js";
+import { readCompanyLabel, readCompanyNames } from "./utils/company-names.js";
 import { en } from "./i18n/en.js";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
@@ -281,6 +282,9 @@ export async function prepareBriefing(
   } else {
     sections.push("## Recent decision logs\n\n(no decisions in the last 30 days)");
   }
+  const names = await readCompanyNames();
+  const known = allTickers.flatMap((ticker) => (names.has(ticker) ? [`- ${ticker}: ${names.get(ticker)}`] : []));
+  if (known.length > 0) sections.push("", "## Company names", ...known);
   sections.push("", responseLanguageInstruction());
 
   return { today, systemPrompt: systemPromptMd, userPrompt: sections.join("\n") };
@@ -346,7 +350,8 @@ export async function finalizeBriefing(
   });
   for (const w of warnings) console.warn(`[monday-briefing] ⚠ ${w}`);
   // Engine tickets: they go to the log and the email with the report.
-  const ticketsSection = formatEngineTicketsSection(tickets, m);
+  const label = await readCompanyLabel();
+  const ticketsSection = formatEngineTicketsSection(tickets, m, label);
   const reportWithTickets = ticketsSection ? `${fullText.trimEnd()}\n\n${ticketsSection}\n` : fullText;
 
   const content = buildBriefingLogContent(today, reportWithTickets);
@@ -424,7 +429,7 @@ export async function finalizeBriefing(
     reportWithTickets,
     "",
     "---",
-    toRetire.length > 0 ? m.briefing.retired(toRetire.join(", ")) : m.briefing.noneRetired,
+    toRetire.length > 0 ? m.briefing.retired(toRetire.map(label).join(", ")) : m.briefing.noneRetired,
   ].join("\n");
 
   await sendSummaryEmail(m.briefing.subject(today, planSummary), emailBody);

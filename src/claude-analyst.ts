@@ -1,6 +1,7 @@
 // Reasoner: calls the Anthropic (Claude) API with extended thinking to turn a
 // technical signal into a professional recommendation.
 // The reasoning instructions live in routines/execution-analysis.md.
+import { readCompanyNames } from "./utils/company-names.js";
 import { responseLanguageInstruction } from "./i18n/index.js";
 import { en } from "./i18n/en.js";
 import Anthropic from "@anthropic-ai/sdk";
@@ -20,7 +21,7 @@ export async function analyze(signal: Signal, newsHeadlines: string[] = []): Pro
   const client = new Anthropic({ apiKey: config.claude.apiKey(), maxRetries: 4 });
 
   const systemPrompt = await loadSystemPrompt();
-  const userPrompt = buildUserPrompt(signal, newsHeadlines);
+  const userPrompt = buildUserPrompt(signal, newsHeadlines, (await readCompanyNames()).get(signal.ticker));
 
   const useWebSearch = shouldUseWebSearch(signal.triggers, config.claude.analystWebSearch);
 
@@ -64,7 +65,7 @@ export async function loadSystemPrompt(): Promise<string> {
   return `${routine}\n\n---\n\n## Strategy rules\n\n${strategy}`;
 }
 
-export function buildUserPrompt(signal: Signal, news: string[]): string {
+export function buildUserPrompt(signal: Signal, news: string[], company?: string): string {
   const owned = signal.position != null;
   // No entry (position without a watchlist entry): there is no
   // recorded entry thesis — monitoring is purely about the position's risk.
@@ -103,6 +104,7 @@ export function buildUserPrompt(signal: Signal, news: string[]): string {
     "Evaluate the following signal and return ONLY the JSON specified in your instructions.",
     "",
     `Asset: ${signal.ticker} (${signal.currency})`,
+    company ? `Company: ${company}` : null,
     owned
       ? "Ownership: open position — evaluate holding, trimming, adjusting the stop-loss (ADJUST_STOP) or exiting (SELL)."
       : signal.setup

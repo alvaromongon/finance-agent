@@ -9,6 +9,7 @@
 // pure rules the writers use. I/O lives in vault-io.ts, like the rest of the
 // brain. The schema is minimal on purpose: each later issue adds its optional
 // fields once it has a consumer.
+import { bareTicker, type CompanyLabel } from "./utils/company-names.js";
 import { messages, type Messages } from "./i18n/index.js";
 import { checkTicker, parseTicker, type Ticker } from "./ticker.js";
 import { newDecisionId } from "./utils/decision-id.js";
@@ -801,6 +802,7 @@ export function twoMonthRuleWarning(
   date: string,
   accountEnv: string | undefined,
   m: Messages = messages(),
+  label: CompanyLabel = bareTicker,
 ): string | null {
   if (accountEnv !== "real") return null;
   const losses = history
@@ -814,7 +816,7 @@ export function twoMonthRuleWarning(
         addMonths(d.date, 2) > date,
     )
     .map((d) => ({ pnl: asNumber(d.pnl!), currency: d.currency, date: d.date, until: addMonths(d.date, 2) }));
-  return losses.length === 0 ? null : m.twoMonthRule(ticker, losses);
+  return losses.length === 0 ? null : m.twoMonthRule(label(ticker), losses);
 }
 
 function addMonths(date: string, months: number): string {

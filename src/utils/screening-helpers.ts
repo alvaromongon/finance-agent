@@ -1,5 +1,6 @@
 // Helpers of weekly-screening.ts, extracted so they can be tested without
 // importing the script (which runs main() on load — see weekly-screening.ts).
+import { bareTicker, companyLabeller, type CompanyLabel } from "./company-names.js";
 import { messages, type Messages } from "../i18n/index.js";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -57,7 +58,11 @@ export function buildFriendlySummaryLines(input: FriendlySummaryInput, m: Messag
   const t = m.screening;
   const conviction = describeConviction({ conviction: input.conviction, points: input.convictionPoints }, m);
   const lines = [
-    t.candidateHeader(input.ticker, input.name, conviction, input.selection ?? ""),
+    t.candidateHeader(
+      companyLabeller(new Map([[input.ticker, input.name]]))(input.ticker),
+      conviction,
+      input.selection ?? "",
+    ),
     input.thesis ?? input.reason,
     ...(input.setups.length > 0 ? input.setups.map(t.setupLine) : [t.buyOnlyWithSetup]),
   ];
@@ -288,6 +293,7 @@ export function buildScreeningEmailLines(
   results: ScreeningResult[],
   ctx: ScreeningEmailContext,
   m: Messages = messages(),
+  label: CompanyLabel = bareTicker,
 ): string[] {
   const t = m.screening;
   const interesting = results.filter((r) => r.interesting);
@@ -341,28 +347,28 @@ export function buildScreeningEmailLines(
 
   if (interesting.length > 0) {
     lines.push(t.addedTitle);
-    for (const r of interesting) lines.push(`  ${r.ticker.padEnd(12)} ${r.reason}`);
+    for (const r of interesting) lines.push(`  ${label(r.ticker).padEnd(12)} ${r.reason}`);
     lines.push("");
   }
 
   const retired = ctx.selection?.retired ?? [];
   if (retired.length > 0) {
     lines.push(t.retiredTitle);
-    for (const exit of retired) lines.push(`  ${exit.ticker.padEnd(12)} ${describeExit(exit, m)}`);
+    for (const exit of retired) lines.push(`  ${label(exit.ticker).padEnd(12)} ${describeExit(exit, m)}`);
     lines.push("");
   }
 
   if (notInteresting.length > 0) {
     lines.push(t.rejectedTitle);
     for (const r of notInteresting) {
-      const label = selectionLabel(r, m);
-      lines.push(`  ${r.ticker.padEnd(12)} ${label ? `[${label}] ` : ""}${r.reason.slice(0, 100)}`);
+      const entered = selectionLabel(r, m);
+      lines.push(`  ${label(r.ticker).padEnd(12)} ${entered ? `[${entered}] ` : ""}${r.reason.slice(0, 100)}`);
     }
     lines.push("");
   }
 
   if (ctx.pendingExitCriteria.length > 0) {
-    lines.push(...t.pendingExitCriteria(ctx.pendingExitCriteria.join(", ")), "");
+    lines.push(...t.pendingExitCriteria(ctx.pendingExitCriteria.map(label).join(", ")), "");
   }
 
   lines.push("---", ...t.footer);

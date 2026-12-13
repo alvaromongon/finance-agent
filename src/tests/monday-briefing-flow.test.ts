@@ -491,7 +491,7 @@ describe("monday-briefing prepare/finalize", () => {
       // The tickets section goes to the log (and the email) with the report.
       const logContent = await readFile(join(vaultDir, "logs", `${today}-monday-briefing.md`), "utf8");
       assert.match(logContent, /## Tickets del motor/);
-      assert.match(logContent, /### SELL MSFT — PROPUESTA/);
+      assert.match(logContent, /### SELL Microsoft \(MSFT\) — PROPUESTA/);
     });
 
     describe("an ADJUST_STOP is a set_stop in inbox/, never a write of the portfolio (#136)", () => {

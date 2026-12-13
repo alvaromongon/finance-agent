@@ -353,7 +353,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       const content = await readFile(join(vaultDir, "logs", "pending-screening", `${today}-nvda.md`), "utf8");
       assert.match(
         content,
-        /setups:\n {2}- "NVDA: retroceso en tendencia confirmado a [\d.]+ USD, objetivo [\d.]+ · stop /,
+        /setups:\n {2}- "NVIDIA \(NVDA\): retroceso en tendencia confirmado a [\d.]+ USD, objetivo [\d.]+ · stop /,
       );
       assert.match(content, /reward_risk: [\d.]+\n/);
 
@@ -363,8 +363,8 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_INTERESTING);
         await summarizeScreening();
         const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
-        assert.match(dumped, /── CON SETUP ACTIVO O ARMADO[─ ]*\n\nNVDA — NVIDIA/);
-        assert.match(dumped, /Setup: NVDA: retroceso en tendencia confirmado/);
+        assert.match(dumped, /── CON SETUP ACTIVO O ARMADO[─ ]*\n\nNVIDIA \(NVDA\)/);
+        assert.match(dumped, /Setup: NVIDIA \(NVDA\): retroceso en tendencia confirmado/);
       } finally {
         log.mock.restore();
         warn.mock.restore();
@@ -397,7 +397,10 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
         const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
-        assert.match(dumped, /── RETIRADOS DE LA WATCHLIST[─ ]*\n {2}MSFT +rompe el filtro 0: below_sma200/);
+        assert.match(
+          dumped,
+          /── RETIRADOS DE LA WATCHLIST[─ ]*\n {2}Microsoft \(MSFT\) +rompe el filtro 0: below_sma200/,
+        );
       } finally {
         log.mock.restore();
         warn.mock.restore();
@@ -536,7 +539,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
         const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
-        assert.match(dumped, /NVDA\s+\[exploración\] En máximos de 52 semanas/);
+        assert.match(dumped, /NVIDIA \(NVDA\)\s+\[exploración\] En máximos de 52 semanas/);
       } finally {
         log.mock.restore();
         warn.mock.restore();
@@ -623,9 +626,9 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         assert.match(dumped, /Analizados: 2 \| Añadidos a watchlist: 1 \| Descartados: 1/);
         assert.match(
           dumped,
-          /NVDA — NVIDIA {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #3\]/,
+          /NVIDIA \(NVDA\) {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #3\]/,
         );
-        assert.match(dumped, /ASML\.AS\s+\[ranking #1\] En máximos de 52 semanas/);
+        assert.match(dumped, /ASML Holding \(ASML\.AS\)\s+\[ranking #1\] En máximos de 52 semanas/);
         assert.doesNotMatch(dumped, /SIN RANKING/);
         assert.match(dumped, /Régimen EUR \(EXSA\.DE\): FAVORABLE/);
         assert.match(dumped, /Régimen USD \(VOO\): FAVORABLE/);
@@ -659,7 +662,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       assert.equal(outboxFiles.length, 1);
       const msg = JSON.parse(await readFile(join(vaultDir, "logs", "outbox", outboxFiles[0]), "utf8"));
       assert.match(msg.subject, /Screening — 1 nuevo\(s\) en watchlist/);
-      assert.match(msg.body, /NVDA — NVIDIA/);
+      assert.match(msg.body, /NVIDIA \(NVDA\)/);
 
       // Queued counts as delivered: the content is persisted and the relay will
       // send it — results.jsonl can now be deleted.
@@ -677,7 +680,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
         assert.match(dumped, /SIN RANKING: sin histórico reciente de la referencia VOO\./);
         assert.match(dumped, /Régimen USD \(VOO\): sin datos, no bloquea/);
-        assert.match(dumped, /NVDA\s+En máximos de 52 semanas/);
+        assert.match(dumped, /NVIDIA \(NVDA\)\s+En máximos de 52 semanas/);
       } finally {
         log.mock.restore();
       }

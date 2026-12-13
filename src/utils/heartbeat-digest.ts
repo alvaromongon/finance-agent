@@ -32,6 +32,7 @@ import type { Currency, Difference, Signal } from "../types.js";
 import type { Staleness } from "./staleness.js";
 import type { ConfigurationProblem } from "../configuration.js";
 import { configurationWarningLines } from "./configuration-warning.js";
+import { bareTicker, type CompanyLabel } from "./company-names.js";
 
 export interface HeartbeatDigest {
   currency: Currency;
@@ -145,11 +146,16 @@ const escalatedKey = (s: Signal) => `escalated|${s.ticker}|${[...s.triggers].sor
 export function renderHeartbeatDigest(
   d: HeartbeatDigest,
   m: Messages = messages(),
+  label: CompanyLabel = bareTicker,
 ): { subject: string; body: string } | null {
   const t = m.heartbeatDigest;
   const sections: { label: string; tickers: string[]; lines: string[] }[] = [];
   if (d.breaches.length > 0) {
-    sections.push({ label: t.labels.breaches, tickers: d.breaches.map((b) => b.ticker), lines: breachSection(d, m) });
+    sections.push({
+      label: t.labels.breaches,
+      tickers: d.breaches.map((b) => b.ticker),
+      lines: breachSection(d, m, label),
+    });
   }
   if (d.lotsWarnings.length > 0) {
     sections.push({ label: t.labels.lots, tickers: [], lines: lotsSection(d, m) });
@@ -161,7 +167,11 @@ export function renderHeartbeatDigest(
     sections.push({ label: t.labels.unreadableCells, tickers: [], lines: unreadableCellsSection(d, m) });
   }
   if (d.noStop.length > 0) {
-    sections.push({ label: t.labels.noStop, tickers: d.noStop.map((p) => p.ticker), lines: noStopSection(d, m) });
+    sections.push({
+      label: t.labels.noStop,
+      tickers: d.noStop.map((p) => p.ticker),
+      lines: noStopSection(d, m, label),
+    });
   }
   if (d.storeProblem !== null) {
     sections.push({ label: t.labels.storeUnreadable, tickers: [], lines: storeProblemSection(d, m) });
@@ -186,7 +196,7 @@ export function renderHeartbeatDigest(
     sections.push({
       label: t.labels.differences,
       tickers: d.snapshot.differences.flatMap((x) => (x.kind === "position" ? [x.ticker] : [])),
-      lines: differencesSection(d, m),
+      lines: differencesSection(d, m, label),
     });
   }
   if (cleanSnapshotToSay(d)) {
@@ -196,17 +206,17 @@ export function renderHeartbeatDigest(
     sections.push({
       label: t.labels.tightStops,
       tickers: d.tightStops.map((s) => s.ticker),
-      lines: tightStopSection(d, m),
+      lines: tightStopSection(d, m, label),
     });
   }
   if (d.armed.length > 0) {
-    sections.push({ label: t.labels.armed, tickers: d.armed.map((a) => a.ticker), lines: armedSection(d, m) });
+    sections.push({ label: t.labels.armed, tickers: d.armed.map((a) => a.ticker), lines: armedSection(d, m, label) });
   }
   if (d.escalated.length > 0) {
     sections.push({
       label: t.labels.escalated,
       tickers: d.escalated.map((s) => s.ticker),
-      lines: escalatedSection(d, m),
+      lines: escalatedSection(d, m, label),
     });
   }
   if (sections.length === 0) return null;
@@ -214,20 +224,22 @@ export function renderHeartbeatDigest(
   // The tickers in the subject, to see them from the notification.
   const subject = t.subject(
     d.currency,
-    sections.map((s) => (s.tickers.length > 0 ? `${s.label}: ${s.tickers.join(", ")}` : s.label)).join(" · "),
+    sections
+      .map((s) => (s.tickers.length > 0 ? `${s.label}: ${s.tickers.map(label).join(", ")}` : s.label))
+      .join(" · "),
   );
   const body = sections.map((s) => s.lines.join("\n")).join("\n\n");
   return { subject, body };
 }
 
-function breachSection(d: HeartbeatDigest, m: Messages): string[] {
+function breachSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const fmt = (n: number) => formatNumber(m, n);
   return [
     ...m.heartbeatDigest.breachIntro,
     ...m.heartbeatDigest.breachHeader,
     ...d.breaches.map(
       (b) =>
-        `| ${b.ticker} | ${fmt(b.price)} ${b.currency} | ${fmt(b.stopLoss)} |` +
+        `| ${label(b.ticker)} | ${fmt(b.price)} ${b.currency} | ${fmt(b.stopLoss)} |` +
         ` -${b.belowStopPct.toFixed(2)}% | ${fmt(b.unrealizedPl)} ${b.currency} |`,
     ),
     ...m.heartbeatDigest.breachOutro,
@@ -245,9 +257,9 @@ function unreadableCellsSection(d: HeartbeatDigest, m: Messages): string[] {
   return [...t.unreadableCellsIntro, ...d.unreadableCells.map((w) => `- ${w}`), ...t.unreadableCellsOutro];
 }
 
-function noStopSection(d: HeartbeatDigest, m: Messages): string[] {
+function noStopSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const t = m.heartbeatDigest;
-  return [...t.noStopIntro, ...d.noStop.map((p) => t.noStopLine(p.ticker, p.currency)), ...t.noStopOutro];
+  return [...t.noStopIntro, ...d.noStop.map((p) => t.noStopLine(label(p.ticker), p.currency)), ...t.noStopOutro];
 }
 
 function storeProblemSection(d: HeartbeatDigest, m: Messages): string[] {
@@ -295,7 +307,7 @@ const plain = (m: Messages, n: number): string =>
 /** `+10.50` or `-2`: the sign of a size, which a zero does not have. */
 const sized = (text: string, size: number): string => `${size > 0 ? "+" : size < 0 ? "-" : ""}${text}`;
 
-function differencesSection(d: HeartbeatDigest, m: Messages): string[] {
+function differencesSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const t = m.heartbeatDigest;
   const { date, differences } = d.snapshot!;
   return [
@@ -309,7 +321,12 @@ function differencesSection(d: HeartbeatDigest, m: Messages): string[] {
             sized(formatNumber(m, Math.abs(size)), size),
             d.currency,
           )
-        : t.differencePosition(x.ticker, plain(m, x.broker), plain(m, x.engine), sized(plain(m, Math.abs(size)), size));
+        : t.differencePosition(
+            label(x.ticker),
+            plain(m, x.broker),
+            plain(m, x.engine),
+            sized(plain(m, Math.abs(size)), size),
+          );
     }),
     ...t.differencesOutro,
   ];
@@ -320,7 +337,7 @@ function tickersSection(d: HeartbeatDigest, m: Messages): string[] {
   return [...t.tickersIntro, ...d.tickerWarnings.map((w) => `- ${w}`), ...t.tickersOutro];
 }
 
-function tightStopSection(d: HeartbeatDigest, m: Messages): string[] {
+function tightStopSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const t = m.heartbeatDigest;
   const fmt = (n: number) => formatNumber(m, n);
   const belowEntry = d.tightStops.filter((s) => s.suggestedBelowEntry);
@@ -329,31 +346,31 @@ function tightStopSection(d: HeartbeatDigest, m: Messages): string[] {
     ...t.tightHeader(STOP_ATR_BY_HORIZON.medium),
     ...d.tightStops.map(
       (s) =>
-        `| ${s.ticker} | ${fmt(s.price)} ${s.currency} | ${fmt(s.stopLoss)} |` +
+        `| ${label(s.ticker)} | ${fmt(s.price)} ${s.currency} | ${fmt(s.stopLoss)} |` +
         ` ${formatNumber(m, s.distancePct, 1)}% | ${formatNumber(m, s.atrPct, 2)}% |` +
         ` **${formatNumber(m, s.multiple, 1)} ATR** | ${fmt(s.suggestedStop)} |`,
     ),
     ...t.tightOptions,
-    ...(belowEntry.length > 0 ? t.tightBelowEntry(belowEntry.map((s) => s.ticker).join(", ")) : []),
+    ...(belowEntry.length > 0 ? t.tightBelowEntry(belowEntry.map((s) => label(s.ticker)).join(", ")) : []),
     ...t.tightOutro,
   ];
 }
 
-function armedSection(d: HeartbeatDigest, m: Messages): string[] {
+function armedSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   return [
     ...m.heartbeatDigest.armedIntro,
-    ...d.armed.map((a) => `- ${describeSetup(a, m)}`),
+    ...d.armed.map((a) => `- ${describeSetup(a, m, label)}`),
     ...m.heartbeatDigest.armedOutro,
   ];
 }
 
-function escalatedSection(d: HeartbeatDigest, m: Messages): string[] {
+function escalatedSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const t = m.heartbeatDigest;
   return [
     ...t.escalatedIntro,
     ...d.escalated.map(
       (s) =>
-        t.escalatedLine(s.ticker, s.triggers.join(", "), formatNumber(m, s.price), s.currency) +
+        t.escalatedLine(label(s.ticker), s.triggers.join(", "), formatNumber(m, s.price), s.currency) +
         (s.setup ? t.escalatedSetup(s.setup.pattern, s.setup.target) : ""),
     ),
     ...t.escalatedOutro,
