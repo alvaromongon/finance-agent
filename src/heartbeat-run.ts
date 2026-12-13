@@ -7,6 +7,7 @@
 // no signals), without repeating what was already sent today.
 import { collectWatchedTickers, evaluateSignals } from "./heartbeat.js";
 import { sendSummaryEmail } from "./mailer.js";
+import { readCompanyLabel } from "./utils/company-names.js";
 import { config } from "./config.js";
 import { describeProblems, resolveConfiguration, type ConfigurationFile } from "./configuration.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
@@ -98,7 +99,7 @@ export async function runHeartbeat(currency: Currency, deps: HeartbeatDeps): Pro
 async function sendDigest(digest: HeartbeatDigest, today: string): Promise<void> {
   const sent = await readHeartbeatSent(digest.currency, today);
   const fresh = onlyNew(digest, sent);
-  const email = renderHeartbeatDigest(fresh);
+  const email = renderHeartbeatDigest(fresh, undefined, await readCompanyLabel());
   if (!email) return;
   if (await sendSummaryEmail(email.subject, email.body)) {
     await writeHeartbeatSent(digest.currency, today, [...sent, ...digestKeys(fresh)]);

@@ -4,6 +4,7 @@
 // the entry type beforehand. Each setup comes out with its level and its
 // target; the engine adds stop and size and runs it through eligibility
 // (ADR-0010 and regime). Pure functions: the caller supplies the network.
+import { bareTicker, type CompanyLabel } from "../company-names.js";
 import { messages, type Messages } from "../../i18n/index.js";
 import { config } from "../../config.js";
 import { validateTicket } from "../../risk.js";
@@ -98,11 +99,11 @@ export function evaluateSetup(setup: Setup, ctx: SetupContext): SetupEvaluation 
 }
 
 /** One line per setup for emails and prompts. */
-export function describeSetup(ev: SetupEvaluation, m: Messages = messages()): string {
+export function describeSetup(ev: SetupEvaluation, m: Messages = messages(), label: CompanyLabel = bareTicker): string {
   const { setup, ticket, currency: cur } = ev;
   const t = m.setup;
   const head = (setup.state === "armed" ? t.armed : t.confirmed)(
-    ev.ticker,
+    label(ev.ticker),
     t.patterns[setup.pattern],
     setup.level,
     cur,

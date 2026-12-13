@@ -139,7 +139,7 @@ describe("buildScreeningEmailLines", () => {
       en,
     ).join("\n");
     assert.match(text, /Analyzed: 2 \| Added to watchlist: 1 \| Rejected: 1/);
-    assert.match(text, /NVDA — NVIDIA {2}\[conviction: medium \(favorable regime, dated catalyst\) · ranking #2\]/);
+    assert.match(text, /NVIDIA \(NVDA\) {2}\[conviction: medium \(favorable regime, dated catalyst\) · ranking #2\]/);
     assert.match(text, /It will only be bought with a setup/);
     assert.match(text, /KO {10} \[exploration\] No setup in sight\./);
     assert.match(text, /REMINDER: THESES WITHOUT AN EXIT CRITERION/);
@@ -161,12 +161,12 @@ describe("buildScreeningEmailLines", () => {
     ).join("\n");
     const [withSetup, watch] = text.split("── VIGILAR");
     assert.match(withSetup, /── CON SETUP ACTIVO O ARMADO/);
-    assert.match(withSetup, /AMD — AMD/);
+    assert.match(withSetup, /^AMD {2}\[/m);
     assert.match(withSetup, /Setup: AMD: ruptura ARMADA — Buy Stop en 180 USD/);
     assert.doesNotMatch(withSetup, /NVDA/);
     assert.match(
       watch,
-      /NVDA — NVIDIA {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #2\]/,
+      /NVIDIA \(NVDA\) {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #2\]/,
     );
   });
 
@@ -196,10 +196,10 @@ describe("buildFriendlySummaryLines", () => {
 
   it("shows the conviction with the rubric points behind it", () => {
     const lines = buildFriendlySummaryLines(base);
-    assert.equal(lines[0], "BAS.DE — BASF  [convicción: medium (quintil superior, régimen favorable)]");
+    assert.equal(lines[0], "BASF (BAS.DE)  [convicción: medium (quintil superior, régimen favorable)]");
     assert.equal(
       buildFriendlySummaryLines({ ...base, convictionPoints: [], conviction: "low" })[0],
-      "BAS.DE — BASF  [convicción: low]",
+      "BASF (BAS.DE)  [convicción: low]",
     );
   });
 

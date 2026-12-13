@@ -11,6 +11,7 @@
 import { appendDecisions, readDecisionHistory, readDecisions, readRulesVersion, writeDecisionLog } from "./vault-io.js";
 import { blockCodes, evaluateRecommendation } from "./utils/sizing.js";
 import { sendAlert } from "./mailer.js";
+import { readCompanyLabel } from "./utils/company-names.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
 import {
   benchmarkFields,
@@ -65,7 +66,10 @@ export async function recordDecision(
   const evaluation = evaluateRecommendation(rec, signal);
   const codes = blockCodes(evaluation);
   // The two-month rule looks at the buy-back day, which is today.
-  const twoMonths = rec.action === "BUY" ? twoMonthRuleWarning(history, rec.ticker, today, accountEnv) : null;
+  const twoMonths =
+    rec.action === "BUY"
+      ? twoMonthRuleWarning(history, rec.ticker, today, accountEnv, undefined, await readCompanyLabel())
+      : null;
   const notes = twoMonths ? [twoMonths] : [];
   for (const w of notes) console.warn(`${logPrefix}⚠ ${signal.ticker}: ${w}`);
 

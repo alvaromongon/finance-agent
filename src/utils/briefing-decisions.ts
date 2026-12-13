@@ -11,6 +11,7 @@
 // adjust the stop or, if nothing is proposed, `hold`.
 //
 // Pure functions: monday-briefing.ts supplies the network (technicals, benchmark).
+import { bareTicker, type CompanyLabel } from "./company-names.js";
 import { messages, type Messages } from "../i18n/index.js";
 import { asHorizon, benchmarkFields, buildDecision, strengthFields, type Decision } from "../decisions.js";
 import { asNumber, zero } from "../money.js";
@@ -221,13 +222,17 @@ export function buildBriefingDecisions(input: BriefingDecisionsInput): {
  * Engine tickets section finalize adds to the briefing log and email. Empty
  * string if there were no proposals.
  */
-export function formatEngineTicketsSection(tickets: readonly BriefingTicket[], m: Messages = messages()): string {
+export function formatEngineTicketsSection(
+  tickets: readonly BriefingTicket[],
+  m: Messages = messages(),
+  label: CompanyLabel = bareTicker,
+): string {
   if (tickets.length === 0) return "";
   const b = m.briefing;
   const lines = [b.ticketsTitle, "", b.ticketsNote];
   for (const t of tickets) {
     const verdict = t.codes.length === 0 ? b.proposed : b.blocked(t.codes.join(", "));
-    lines.push("", `### ${t.action} ${t.ticker} — ${verdict}`, "");
+    lines.push("", `### ${t.action} ${label(t.ticker)} — ${verdict}`, "");
     if (t.ticket) {
       lines.push(...b.ticketHeader, ...describeTicket(t.ticket, m).map(([field, value]) => `| ${field} | ${value} |`));
     } else {

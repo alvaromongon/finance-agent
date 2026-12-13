@@ -23,6 +23,7 @@
 // so the API is not spent by accident.
 import { asNumber } from "./money.js";
 import { messages, responseLanguageInstruction } from "./i18n/index.js";
+import { companyLabeller, readCompanyNames } from "./utils/company-names.js";
 import "dotenv/config";
 import Anthropic from "@anthropic-ai/sdk";
 import { join } from "node:path";
@@ -249,6 +250,7 @@ function buildCandidateUserPrompt(
   return [
     `## Asset to evaluate`,
     technicalsText,
+    `Company: ${info.name}`,
     `Market: ${info.market}`,
     `Currency: ${info.currency}`,
     `Asset type: ${info.asset_class === "commodity" ? "Commodity (ETC/ETF)" : "Stock"}`,
@@ -289,7 +291,7 @@ function currentSetups(
   const ratios = evaluations.flatMap((ev) => (ev.ticket ? [ev.ticket.rrNet] : []));
   return {
     ...(ratios.length > 0 ? { rewardRisk: Math.max(...ratios) } : {}),
-    setups: evaluations.map((ev) => describeSetup(ev)),
+    setups: evaluations.map((ev) => describeSetup(ev, undefined, companyLabeller(new Map([[info.ticker, info.name]])))),
   };
 }
 
@@ -572,13 +574,16 @@ async function sendScreeningSummary(
     findTickersWithPendingExitCriteria(vaultDir),
   ]);
 
-  const lines = buildScreeningEmailLines(results, {
+  // A candidate that left the universe since it was prepared still has the name it was evaluated with.
+  const names = new Map([...results.map((r) => [r.ticker, r.name] as const), ...(await readCompanyNames())]);
+  const context = {
     today,
     overdueReview,
     pendingExitCriteria,
     unresolvedCandidates,
     selection,
-  });
+  };
+  const lines = buildScreeningEmailLines(results, context, undefined, companyLabeller(names));
 
   return sendSummaryEmail(buildScreeningEmailSubject(results), lines.join("\n"));
 }

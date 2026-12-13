@@ -26,7 +26,8 @@ const LANGUAGE_NAMES: Record<OutputLanguage, string> = { en: "English", es: "Spa
 export function responseLanguageInstruction(language: OutputLanguage = config.output.language()): string {
   return (
     `Write every free-text field of your answer in ${LANGUAGE_NAMES[language]}. ` +
-    "Keep JSON keys, enum values, section headings and machine-readable lines exactly as your instructions specify."
+    "Keep JSON keys, enum values, section headings and machine-readable lines exactly as your instructions specify. " +
+    'In free text, write a company as "Name (TICKER)" when you know its name; machine-readable fields and lines keep the bare ticker.'
   );
 }
 

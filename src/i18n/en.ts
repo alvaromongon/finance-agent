@@ -13,7 +13,7 @@ export const en = {
     alertSubject: (action: string, ticker: string) => `[Finance Agent] TRADE ALERT: ${action} ${ticker}`,
     orderTicketTitle: "ORDER TICKET",
     adjustStopTitle: "STOP-LOSS ADJUSTMENT",
-    tickerField: "Ticker",
+    tickerField: "Company",
     directionField: "Direction",
     engineNote: "Stop, units and amount are computed by the engine (ADR-0009); the target comes from the analysis.",
     adjustStopNote:
@@ -138,7 +138,7 @@ export const en = {
       `\`strategies/base.md\` (respect the stop even if the thesis is still alive).`,
       ``,
     ],
-    breachHeader: [`| Ticker | Price | Stop | Below the stop | Unrealized P/L |`, `|---|---|---|---|---|`],
+    breachHeader: [`| Company | Price | Stop | Below the stop | Unrealized P/L |`, `|---|---|---|---|---|`],
     breachOutro: [
       ``,
       `After checking the account, tell the engine what happened with a batch in \`inbox/\` (a \`sale\` if the stop`,
@@ -276,7 +276,7 @@ export const en = {
       ``,
     ],
     tightHeader: (referenceAtr: number) => [
-      `| Ticker | Price | Stop | Distance | ATR14 | Multiple | Stop at ${referenceAtr} ATR |`,
+      `| Company | Price | Stop | Distance | ATR14 | Multiple | Stop at ${referenceAtr} ATR |`,
       `|---|---|---|---|---|---|---|`,
     ],
     tightOptions: [
@@ -590,8 +590,8 @@ export const en = {
   },
 
   screening: {
-    candidateHeader: (ticker: string, name: string, conviction: string, selection: string) =>
-      `${ticker} — ${name}  [conviction: ${conviction}${selection ? ` · ${selection}` : ""}]`,
+    candidateHeader: (company: string, conviction: string, selection: string) =>
+      `${company}  [conviction: ${conviction}${selection ? ` · ${selection}` : ""}]`,
     setupLine: (setup: string) => `Setup: ${setup}`,
     parseFailed: "Error parsing Claude's response",
     noReason: "No answer",

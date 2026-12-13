@@ -7,6 +7,7 @@
 //   - "outbox": persists the email in logs/outbox/ for the
 //     finance-agent-email-relay workflow to send — required in the Routines
 //     cloud environments, whose egress proxy only tunnels port 443.
+import { readCompanyLabel, type CompanyLabel } from "./utils/company-names.js";
 import nodemailer from "nodemailer";
 import { marked } from "marked";
 import { config } from "./config.js";
@@ -160,7 +161,9 @@ export async function sendAlert(
   if (rec.action === "HOLD" || !ticket) return false;
 
   const m = messages();
-  return deliver(m.mail.alertSubject(rec.action, rec.ticker), renderBody(rec, ticket, notes, conviction, m), "alert");
+  const label = await readCompanyLabel();
+  const body = renderBody(rec, ticket, notes, conviction, m, label);
+  return deliver(m.mail.alertSubject(rec.action, label(rec.ticker)), body, "alert");
 }
 
 /** Sends a free-text summary email (weekly review, screening, etc.) */
@@ -174,11 +177,12 @@ function renderBody(
   notes: readonly string[],
   conviction: EngineConviction | undefined,
   m: Messages,
+  label: CompanyLabel,
 ): string {
   const t = m.mail;
   const isAdjustStop = ticket.kind === "ADJUST_STOP";
   const rows: [string, string][] = [
-    [t.tickerField, rec.ticker],
+    [t.tickerField, label(rec.ticker)],
     // ADJUST_STOP is not a buy/sell: no direction or amount.
     ...(isAdjustStop ? [] : [[t.directionField, ticket.kind] as [string, string]]),
     ...describeTicket(ticket, m),

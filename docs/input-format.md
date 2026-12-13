@@ -642,6 +642,9 @@ universe:
 `eur` and `usd` are required. Frontmatter `next_review` (date, optional) makes
 the screening remind you to review the universe once it has passed.
 
+Every email writes a security as `Name (TICKER)`, with the `name` given here or, for a security outside the universe,
+the one of its watchlist entry; with neither, the ticker alone.
+
 ## `screening-log.md`
 
 One row per screened asset, appended by the screening. The engine creates the

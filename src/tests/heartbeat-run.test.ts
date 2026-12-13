@@ -182,7 +182,7 @@ describe("runHeartbeat", () => {
 
     const emails = await outbox();
     assert.equal(emails.length, 1);
-    assert.match(emails[0].subject, /stop ceñido: MSFT · ruptura armada: BO · a análisis: /);
+    assert.match(emails[0].subject, /stop ceñido: MSFT · ruptura armada: Breakout \(BO\) · a análisis: /);
     assert.deepEqual(escalated.map((s) => s.ticker).sort(), ["MSFT", "XOM"], "both escalated as before");
     assert.doesNotMatch(emails[0].subject, /pendiente de análisis/);
   });
