@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ENGINE_REPOSITORY="${ENGINE_REPOSITORY:-https://github.com/alvaromongon/finance-agent.git}"
-ENGINE_REF="${ENGINE_REF:-v0.2.1}"
+ENGINE_REF="${ENGINE_REF:-v0.3.0}"
 ENGINE_DIR="${ENGINE_DIR:-$HOME/finance-agent-engine}"
 
 if [ -d "$ENGINE_DIR/.git" ]; then
