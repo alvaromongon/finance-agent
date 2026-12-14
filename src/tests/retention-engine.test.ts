@@ -1,9 +1,10 @@
 /**
  * The documented quarter-archive program (docs/log-retention.md) against the engine: after a quarter is
  * archived, `inbox:ingest` must record every later sale as it would with the whole history, even when
- * no archive is readable at all (`DECISIONS_ARCHIVE_DIR` unset, or CI without it). The program runs on a
- * log the engine itself wrote; then the same sale is applied on three copies of the vault: never
- * archived, archived and readable, archived and unreadable.
+ * no archive is readable at all (`DECISIONS_ARCHIVE_DIR` unset, or set to a directory that is missing).
+ * The program runs on a log the engine itself wrote; then the same sale is applied on four copies of the
+ * vault: never archived, archived and readable, archived with the variable unset, and archived with it
+ * set but missing.
  */
 import { before, after, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -143,6 +144,8 @@ describe("after the quarter-archive program, inbox:ingest needs no archive", () 
 
     const liveOnly = join(root, "live-only");
     await cp(vault, liveOnly, { recursive: true });
+    const setButMissing = join(root, "set-but-missing");
+    await cp(vault, setButMissing, { recursive: true });
     const sale = batch(`command: sale\nticker: ADBE\ndate: ${TODAY}\nunits: 3\nprice: 31 USD\ncosts: 1 USD`);
 
     const run = async (dir: string, archiveDir: string | undefined) => {
@@ -155,14 +158,15 @@ describe("after the quarter-archive program, inbox:ingest needs no archive", () 
     const truth = await run(never, undefined);
     const full = await run(vault, archive);
     const live = await run(liveOnly, undefined);
+    const missing = await run(setButMissing, join(root, "missing-archive"));
 
     assert.equal(truth.length, 1);
     assert.equal(truth[0].entry_costs, 1.5, "lot B's costs: 3 in all, 1 and 0.5 taken by the first two exits");
     assert.deepEqual(full, truth);
     assert.deepEqual(live, truth);
-    assert.equal(
-      await readFile(join(liveOnly, "state", "portfolio.json"), "utf8"),
-      await readFile(join(never, "state", "portfolio.json"), "utf8"),
-    );
+    assert.deepEqual(missing, truth);
+    const portfolio = (dir: string) => readFile(join(dir, "state", "portfolio.json"), "utf8");
+    assert.equal(await portfolio(liveOnly), await portfolio(never));
+    assert.equal(await portfolio(setButMissing), await portfolio(never));
   });
 });

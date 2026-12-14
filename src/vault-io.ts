@@ -1,6 +1,6 @@
 // Reading/writing of the vault Markdown "brain".
 import { messages } from "./i18n/index.js";
-import { writeFile, readdir, mkdir, unlink, appendFile, stat } from "node:fs/promises";
+import { writeFile, readdir, mkdir, unlink, appendFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { config } from "./config.js";
 import { readConfiguration } from "./configuration.js";
@@ -547,25 +547,37 @@ const decisionArchiveDir = () => config.paths.decisionsArchiveDir();
  * sort is stable). `findRelatedProposal` takes the last of the same-date proposals, so this order decides
  * which proposal a trade cites.
  */
-export async function readDecisionHistory(archiveDir: string | undefined = decisionArchiveDir()): Promise<Decision[]> {
-  return (await readDecisionHistoryAndSkipped(archiveDir)).decisions;
+export async function readDecisionHistory(
+  archiveDir: string | undefined = decisionArchiveDir(),
+  listDir: ListDir = readdir,
+): Promise<Decision[]> {
+  return (await readDecisionHistoryAndSkipped(archiveDir, listDir)).decisions;
 }
 
-/** `readDecisionHistory` with the lines it skipped, the archived quarters' first: for the reader that reports them. */
+/** How the archive directory is listed; injected by the tests for the errors a file system cannot be made to give. */
+type ListDir = (dir: string) => Promise<string[]>;
+
+/**
+ * `readDecisionHistory` with what it could not read: the lines it skipped, the archived quarters' first (for the reader
+ * that reports them), and the archive itself (for the reader that refuses what may be in it).
+ */
 export async function readDecisionHistoryAndSkipped(
   archiveDir: string | undefined = decisionArchiveDir(),
-): Promise<DecisionLines> {
+  listDir: ListDir = readdir,
+): Promise<DecisionHistory> {
   const archived: Decision[] = [];
   const skipped: SkippedLine[] = [];
+  let unreadableArchive: DecisionHistory["unreadableArchive"];
   if (!archiveDir) noteArchiveDirUnset();
-  else if (await archiveDirReadable(archiveDir)) {
-    const files = (await readdir(archiveDir).catch(() => [] as string[]))
-      .filter((f) => /^decisions-.+\.jsonl$/.test(f))
-      .sort();
-    for (const file of files) {
-      const quarter = parseDecisionLines(await readTextFile(join(archiveDir, file)), file);
-      archived.push(...quarter.decisions);
-      skipped.push(...quarter.skipped);
+  else {
+    const listing = await listArchive(archiveDir, listDir);
+    if ("cause" in listing) unreadableArchive = { dir: archiveDir, cause: listing.cause };
+    else {
+      for (const file of listing.files.filter((f) => /^decisions-.+\.jsonl$/.test(f)).sort()) {
+        const quarter = parseDecisionLines(await readTextFile(join(archiveDir, file)), file);
+        archived.push(...quarter.decisions);
+        skipped.push(...quarter.skipped);
+      }
     }
   }
   const live = await readLiveLog();
@@ -579,7 +591,7 @@ export async function readDecisionHistoryAndSkipped(
       return true;
     }),
   ).sort((a, b) => a.date.localeCompare(b.date));
-  return { decisions, skipped };
+  return { decisions, skipped, unreadableArchive };
 }
 
 let archiveDirUnsetNoted = false;
@@ -603,39 +615,42 @@ function noteArchiveDirUnset(): void {
 }
 
 /**
- * Whether the archive directory can be read, warning on stderr when it cannot (a path that is not
- * absolute is still read, against the working directory, as before). Nothing else changes: the caller
- * carries on with the live log, and no exit code or output file depends on it.
+ * Lists the archive directory. When that fails, whatever the reason, it gives the cause and warns with it on stderr:
+ * the listing itself decides, since a directory can exist and still not be listed. A path that is not absolute is read
+ * against the working directory, and warned about. Nothing else changes: the caller carries on with the live log, and
+ * no exit code or output file depends on it.
  */
-async function archiveDirReadable(dir: string): Promise<boolean> {
-  const warn = (problem: string) =>
+async function listArchive(dir: string, listDir: ListDir): Promise<{ files: string[] } | { cause: string }> {
+  const name = `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)}`;
+  const relativeTo = `the working directory (${process.cwd()}), which differs between runs; set an absolute path`;
+  try {
+    const files = await listDir(dir);
+    if (!isAbsolute(dir)) {
+      console.warn(`${name} is not an absolute path: it is read against ${relativeTo} (see docs/log-retention.md)`);
+    }
+    return { files };
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    const cause =
+      code === "ENOENT" ? "does not exist" : code === "ENOTDIR" ? "is not a directory" : `cannot be read (${message})`;
+    const relative = isAbsolute(dir) ? "" : ` (a relative path, looked for under ${relativeTo})`;
     console.warn(
-      `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)} ${problem}; the archived quarters are not read, ` +
+      `${name} ${cause}${relative}; the archived quarters are not read, ` +
         "so the history is only the live log (see docs/log-retention.md)",
     );
-  if (!isAbsolute(dir)) {
-    console.warn(
-      `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)} is not an absolute path: it is read against ` +
-        `the working directory (${process.cwd()}), which differs between runs; set an absolute path (see docs/log-retention.md)`,
-    );
+    return { cause };
   }
-  try {
-    if ((await stat(dir)).isDirectory()) return true;
-    warn("is not a directory");
-  } catch (err) {
-    warn(
-      (err as NodeJS.ErrnoException).code === "ENOENT"
-        ? "does not exist"
-        : `cannot be read (${(err as Error).message})`,
-    );
-  }
-  return false;
 }
 
 /** What is read of the log: its decisions, and the lines that are not one. */
 interface DecisionLines {
   decisions: Decision[];
   skipped: SkippedLine[];
+}
+
+/** The whole log, and the archive directory that is set but could not be listed, if that is the case. */
+interface DecisionHistory extends DecisionLines {
+  unreadableArchive?: { dir: string; cause: string };
 }
 
 function parseDecisionLines(raw: string, source: string): DecisionLines {
