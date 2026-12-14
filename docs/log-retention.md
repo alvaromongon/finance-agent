@@ -134,14 +134,15 @@ the engine. The engine warns on stderr when it is unset, missing, not a director
    ```
 
 3. Check the archive has the lines you expect, then remove them from the live file. The live file
-   is replaced only if the lines add up (live before = live after + archived), and a `jq` failure
-   on a malformed line stops before anything is touched:
+   is replaced only if the records add up (live before = live after + archived; records are counted,
+   so blank lines and a missing final newline do not matter), and a `jq` failure on a malformed line
+   stops before anything is touched:
 
    ```bash
-   BEFORE=$(wc -l < logs/decisions.jsonl) && ARCHIVED=$(wc -l < "$ARCHIVE") &&
+   BEFORE=$(jq -s length logs/decisions.jsonl) && ARCHIVED=$(jq -s length "$ARCHIVE") &&
      jq -c -s --arg from "$FROM" --arg to "$TO" --arg mode live "$PROGRAM" logs/decisions.jsonl > logs/decisions.jsonl.new &&
-     AFTER=$(wc -l < logs/decisions.jsonl.new) &&
-     { [ $((BEFORE)) -eq $((AFTER + ARCHIVED)) ] || { echo "line counts do not add up: live file NOT replaced" >&2; false; }; } &&
+     AFTER=$(jq -s length logs/decisions.jsonl.new) &&
+     { [ $((BEFORE)) -eq $((AFTER + ARCHIVED)) ] || { echo "record counts do not add up: live file NOT replaced" >&2; false; }; } &&
      mv logs/decisions.jsonl.new logs/decisions.jsonl
    ```
 
@@ -151,7 +152,8 @@ Repeating: the engine counts a decision present in both places once, by `id`, so
 archives are harmless to the reports. The procedure itself is safe to repeat: step 2 refuses to
 overwrite an existing archive (if step 3 failed and left the live file untouched, delete that
 archive file and start again), and a second run of step 3 finds nothing left to remove, so the
-line counts no longer add up and the live file is not replaced.
+record counts no longer add up and the live file is not replaced. A refusal can leave
+`logs/decisions.jsonl.new` behind: it is not read by the engine, delete it.
 
 ## Reading the archive back
 
@@ -162,10 +164,13 @@ the whole history), `npm run decisions:chart`, `npm run decision:record` and `np
 archived files in name order and then the live file. A line that does not validate is skipped with
 a warning naming the file and line.
 
-**Where it must be set.** Only where you want the full history: your `decisions:evaluate` and
-`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` do not need it (see
-above); they use it when it is there. **What is lost without it**: the evaluation measures the live
-file only, so trades closed in an archived quarter drop out of the SLIs, and the silo
+**Where it must be set.** Where you want the full history: your `decisions:evaluate` and
+`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` use it when it is
+there. `decision:record` needs it in one case only: an `adjust_stop` whose explicit `related_id` is an archived
+proposal is refused when the archive is not readable. `inbox:ingest` records a sale without it, except for a lot
+whose earlier exits are in an archive made with an earlier version of this program (see above).
+
+**What is lost without it**: the evaluation measures the live file only, so trades closed in an archived quarter drop out of the SLIs, and the silo
 reconstruction cannot see archived flows (it then warns about negative cash or oversold units, and
 the cutoff board says decisions are missing before a date). Nothing is written wrongly: the
 reports are regenerated on each run. The reusable workflows do not take the variable yet, so in

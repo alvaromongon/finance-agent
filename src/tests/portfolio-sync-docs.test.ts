@@ -3,6 +3,8 @@
  * stale-portfolio warning points to ships with the example brain, every JSON
  * example in it is accepted by `decision:record`, every YAML batch in it is read by the
  * inbox, and the README links both.
+ *
+ * Prerequisites to run it: README.md › How to test.
  */
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -410,6 +412,23 @@ describe("log retention: the documented archive commands", () => {
       "x7",
     ]);
   });
+
+  for (const [shapeOfLog, text] of [
+    ["with a blank line", [...LIVE.slice(0, 5), "", ...LIVE.slice(5)].join("\n") + "\n"],
+    ["without a final newline", LIVE.join("\n")],
+  ]) {
+    it(`step 3 counts records, so it accepts a log ${shapeOfLog}`, async () => {
+      const [vars, copy, prune] = archiveBlocks(await read(RETENTION));
+      const live = join(dir, "logs", "decisions.jsonl");
+      await writeFile(live, text);
+      assert.equal(run([vars, copy]).status, 0);
+      const out = run([vars, prune]);
+      assert.equal(out.status, 0, out.stderr);
+      const archived = await ids(join(archive, "decisions-2026-Q2.jsonl"));
+      assert.equal(archived.length + (await ids(live)).length, LIVE.length);
+      assert.deepEqual(await readdir(join(dir, "logs")), ["decisions.jsonl"]);
+    });
+  }
 
   it("fails on an empty or relative archive directory", async () => {
     const [vars, copy] = archiveBlocks(await read(RETENTION));

@@ -273,6 +273,9 @@ npm run test:coverage  # with coverage; fails below 80% of lines
 npm run check          # the full local gate: typecheck, lint, format, tests with coverage
 ```
 
+Besides the [requirements](#requirements), `npm test` needs `bash` and `jq` on the `PATH`: some tests run
+the shell scripts and the documented commands.
+
 Tests never call Yahoo Finance, Anthropic or SMTP. Shared test data and bar builders live in
 `src/tests/fixtures/`.
 
