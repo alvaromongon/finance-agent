@@ -108,8 +108,10 @@ watchlist proposals in `inbox/`, which `inbox:ingest` applies ([why](../README.m
    (it gives a URL and a token, shown once) and a **daily schedule** as a fallback. The fallback
    covers a failed webhook and escalations the heartbeat committed while the routine was running.
 2. Store the URL and the token as the repository secrets `ROUTINE_FIRE_URL` and `ROUTINE_TOKEN`.
-3. Use [`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml) or
-   [`heartbeat-us-handoff.yml`](../examples/workflows/heartbeat-us-handoff.yml), one per silo: its `wake-routine` job
+3. Use [`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml) and/or
+   [`heartbeat-us-handoff.yml`](../examples/workflows/heartbeat-us-handoff.yml): one per silo you run in handoff mode,
+   each in place of that silo's API caller. Both wake the same routine, with the same `ROUTINE_FIRE_URL` and
+   `ROUTINE_TOKEN` secrets. The `wake-routine` job of each
    checks out the branch tip, fires the routine only after the commit job pushed, and only if
    `logs/pending/` holds files. The fire request follows
    [Trigger a routine](https://code.claude.com/docs/en/routines) (checked 2026-10-17). It is a
@@ -129,6 +131,30 @@ race; anything left pending is picked up by the next wake or the daily fallback.
 keeps the detection snapshot (strength, benchmark, setup, conviction and price), but entry,
 position, cash and silo value are rebuilt from the current watchlist and portfolio (`state/portfolio.json`) when
 it is resolved, so a late resolution mixes the day's signal with today's portfolio.
+
+## Switching modes
+
+A deployment runs in one of two modes:
+
+- **API**: GitHub Actions reasons with the Anthropic API ([README](../README.md#api-runner-github-actions)).
+- **Handoff**: the routines of this guide reason.
+
+Only one is active at a time: with both, the same signal is analysed twice. The callers of both can stay in
+`.github/workflows/`; switching enables one set and disables the other, and pauses or resumes the routines.
+
+| Workflows (the ones you installed)                                             | API      | Handoff  |
+| ------------------------------------------------------------------------------ | -------- | -------- |
+| `heartbeat-eu.yml`, `heartbeat-us.yml`, `monday-briefing.yml`, `screening.yml` | enabled  | disabled |
+| `heartbeat-eu-handoff.yml`, `heartbeat-us-handoff.yml`, `email-relay.yml`      | disabled | enabled  |
+| `inbox.yml`                                                                    | enabled  | enabled  |
+| Routines in claude.ai (pending escalations, Monday briefing, weekly screening) | paused   | resumed  |
+
+[`switch-mode.sh`](../examples/scripts/switch-mode.sh) does the workflow part with `gh workflow enable` and
+`gh workflow disable`: run `switch-mode.sh api` or `switch-mode.sh handoff` from your data repository, or set
+`REPO=owner/name`. The routines you pause or resume by hand in claude.ai.
+
+Before switching to API, check that `logs/outbox/` is empty: with the relay disabled, queued emails are not sent.
+[Pending escalations](glossary.md#pending-escalation) still open stay open until a `resolve` command closes them.
 
 ## Security of the routine
 
