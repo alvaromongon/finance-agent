@@ -473,6 +473,9 @@ export function deposit<C extends Currency>(
   command: Deposit<C>,
   { today }: Pick<BatchContext, "today">,
 ): HandlerResult {
+  if (command.date !== undefined && command.date > today) {
+    return refused(`the date ${command.date} is in the future (today is ${today})`);
+  }
   if ((state as Silos)[command.currency] === undefined) {
     const empty: PortfolioSnapshot<C> = {
       currency: command.currency,
@@ -1114,7 +1117,7 @@ export interface InitialStopBreach {
   entryPrice: number;
   /** The stop the position ends the batch with, which is the lot's initial stop. */
   stop: number;
-  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, `portfolio.md` holds it. */
+  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, the store holds it. */
   setBy: StopSource | null;
 }
 

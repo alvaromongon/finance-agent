@@ -109,7 +109,11 @@ describe("the portfolio state port", () => {
         message: /state\/portfolio\.json does not exist: there is no USD silo.*deposit/,
       });
       await assert.rejects(() => store.readPortfolio("USD", { lastReadable: true }), { name: "SiloAbsentError" });
-      await assert.rejects(() => store.readBothPortfolios(), { name: "SiloAbsentError" });
+      // Both silos are missing: the refusal of the whole store names neither currency.
+      await assert.rejects(
+        () => store.readBothPortfolios(),
+        (err: Error) => err.name === "SiloAbsentError" && /does not exist: there is no silo.*deposit/.test(err.message),
+      );
     });
 
     it("never reads portfolio.md: it is a view, and a file that is not a portfolio changes nothing", async () => {
@@ -306,7 +310,7 @@ describe("the portfolio state port", () => {
       await seed();
       await writeFile(storeFile(), "{ not json", "utf8");
       const [, warned] = await quiet(() => store.recordPrices("USD", TCK_AT_110));
-      assert.match(warned.join("\n"), /prices not updated/);
+      assert.match(warned.join("\n"), /\[portfolio-store\] WARNING: prices not updated/);
       await assert.rejects(() => stat(telemetryFile()), { code: "ENOENT" });
     });
   });
@@ -325,6 +329,7 @@ describe("the portfolio state port", () => {
       const usd = await store.readPortfolio("USD");
       assert.deepEqual(usd.staleness, { asOf: null, ageDays: null, stale: true });
       assert.equal(usd.portfolio.lots.length, 1, "the silo has trades");
+      assert.match(staleWarnings().join("\n"), /^\[portfolio-store\] WARNING: /);
       assert.match(staleWarnings().join("\n"), /the USD silo has no snapshot of the broker, so it is stale/);
       warnings.length = 0;
       const both = await store.readBothPortfolios();

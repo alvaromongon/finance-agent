@@ -34,6 +34,7 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
     DOTENV_CONFIG_PATH: join(dir, ".env-none"),
     VAULT_PROJECT_DIR: dir,
     DECISIONS_ARCHIVE_DIR: "",
+    ACCOUNT_ENV: "",
     MARKET_DATA_PROVIDER: "fixtures",
     MARKET_FIXTURES_DIR: join(EXAMPLES, "market"),
     // The reference ETFs of the example brain, which has bars for them.

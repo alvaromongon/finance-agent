@@ -196,6 +196,12 @@ async function plan(
   };
 }
 
+/** The warning lines for a `strategies/base.md` that does not validate; nothing is saved. */
+async function strategyWarnings(): Promise<string[]> {
+  const { problems } = await resolveConfiguration(["strategies/base.md"], { save: false });
+  return describeProblems(problems).map((line) => `WARNING, configuration: ${line}.`);
+}
+
 /** The summary line for the errors of the files that did not check clean. */
 function errorSummary(checks: readonly FileCheck[]): string {
   const errors = checks.reduce((sum, c) => sum + c.issues.length, 0);
@@ -248,12 +254,9 @@ export async function checkInbox(now: Date = new Date()): Promise<InboxOutcome> 
   const { checks } = planned.run;
   const problems = renderIssues(checks);
   // Warnings never change the exit code: a position without a stop is for the owner to know, not a rejected batch.
-  // The strategy is configuration (#142): an invalid file is named here as `inbox:ingest` names it (#194). It never changes what a batch accepts.
-  const { problems: configurationProblems } = await resolveConfiguration(["strategies/base.md"], { save: false });
-  const warnings = [
-    ...describeProblems(configurationProblems).map((line) => `WARNING, configuration: ${line}.`),
-    ...renderWarnings(checks),
-  ];
+  // The strategy is configuration (#142): an invalid file is named here as `inbox:ingest` names it (#194). `check` does not
+  // refuse for it, although `inbox:ingest` refuses the batches when the file is invalid and there is no last valid version.
+  const warnings = [...(await strategyWarnings()), ...renderWarnings(checks)];
   const waiting =
     planned.waiting.length > 0
       ? [`${planned.waiting.length} batch(es) already applied, waiting to be moved by the next ingest.`]
@@ -313,7 +316,7 @@ export async function ingestInbox(now: Date = new Date(), atrSource?: PriceSourc
   // The strategy's rules version is configuration (#142): an invalid file is named in the outcome while the batches are applied
   // with the last valid version (or refused, with the errors, with none). A valid one is saved as the last valid version
   // together with the state, below: a run that applies nothing writes nothing.
-  const { problems: configurationProblems } = await resolveConfiguration(["strategies/base.md"], { save: false });
+  const configurationWarnings = await strategyWarnings();
 
   const {
     run,
@@ -408,7 +411,7 @@ export async function ingestInbox(now: Date = new Date(), atrSource?: PriceSourc
   const closedCount = clean.reduce((sum, c) => sum + c.closed.length, 0);
   const files = (names: readonly string[]): string => names.map((n) => `inbox/${printable(n)}`).join(", ");
   const lines = [
-    ...describeProblems(configurationProblems).map((line) => `WARNING, configuration: ${line}.`),
+    ...configurationWarnings,
     ...rejectedProblems,
     ...(applied.length > 0 ? [`Applied ${applied.length} batch(es): ${files(applied)}.`] : []),
     ...renderWarnings(clean),

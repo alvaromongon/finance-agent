@@ -27,13 +27,13 @@ ticket already computed. **It never places orders**: you decide and execute at y
 
 - **SLO**: the quality of its proposals against what actually happened, executed or not, with confidence bounds ([SLO](#slo)). Operational cost: at most one Claude call per escalated signal.
 - **Terms** such as R, plan R, silo or setup are defined in the [glossary](docs/glossary.md).
-- **Quality**: tests ([How to test](#how-to-test)); CI runs the checks of `npm run check`, line coverage ≥ 80% included, plus CodeQL, Dependabot and a dependency audit, and a pre-push hook runs the local ones ([Quality gates](#quality-gates)).
+- **Quality**: [How to test](#how-to-test) and [Quality gates](#quality-gates).
 
 ## Requirements
 
 - Node.js ≥ 22 (`.nvmrc`) and npm.
 - To run it for real:
-  - an [Anthropic API key](https://console.anthropic.com/), or Claude Code for [handoff mode](#api-runner-github-actions);
+  - an [Anthropic API key](https://console.anthropic.com/), or Claude Code for [handoff mode](#handoff);
   - an SMTP account (for example Gmail with an app password);
   - a GitHub repository for your data, if you want it scheduled.
 
@@ -61,8 +61,8 @@ Every variable is documented in [`.env.example`](.env.example). Copy it to `.env
 In GitHub Actions they come from repository variables and secrets.
 
 1. **Data directory.** Copy [`examples/brain/`](examples/brain) to your own repository and set `VAULT_PROJECT_DIR` to it. Fill in:
-   - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#stateportfoliojson)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
-   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#the-watchlist-in-the-store));
+   - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#portfoliomd)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
+   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#watchlistmd));
    - `screening-universe.md` and the theses, which you keep editing by hand.
    - The configuration files (`strategies/base.md`, `portfolio-policy.md`, `screening-universe.md` and the `routines/` prompts) are validated each time a run reads them: the engine keeps the last valid version in `state/config/`, runs on it while a file you edited does not validate, and says so in every heartbeat digest and in the Monday briefing email ([the files](docs/input-format.md#configuration-files), [last valid configuration](docs/glossary.md#last-valid-configuration)).
 
@@ -80,7 +80,7 @@ In GitHub Actions they come from repository variables and secrets.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:
    - `BROKER_FRACTIONAL_SHARES`;
    - `BROKER_MIN_ORDER_VALUE`.
-7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the [two-month rule](docs/glossary.md#two-month-rule) warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable.
+7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the [two-month rule](docs/glossary.md#two-month-rule) warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused when a BUY is recorded, naming the variable. The reusable workflows do not pass `ACCOUNT_ENV`, so the runs they schedule show no warning.
 8. **Check connectivity.** `npm run smoke-test` checks Yahoo Finance and, if a key is set, Anthropic, without touching your data or sending email.
 
 ### Scheduling from your data repository

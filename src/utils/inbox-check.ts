@@ -88,7 +88,7 @@ export interface RunContext {
    * `correct` command replays. Absent, a correction cannot be checked and is refused for that.
    */
   ledger?: readonly LedgerFile[];
-  /** The silos before the first batch, from `portfolio.md` (the store's `starting`): what the ledger is replayed over. Absent: empty ones. */
+  /** The silos before the first batch (the store's `starting`): what the ledger is replayed over. Absent: empty ones. */
   starting?: InboxState;
   /** A replay's own: the commands it runs in place of the ones a file holds (by file name, then command position). */
   overrides?: ReadonlyMap<string, ReadonlyMap<number, Command>>;
@@ -774,7 +774,7 @@ export function checkBatch(state: InboxState, text: string, earlier: Earlier): B
       });
       continue;
     }
-    // A stop an earlier file or portfolio.md holds is what a rejected file before this one may have changed.
+    // A stop an earlier file or the store holds is what a rejected file before this one may have changed.
     const rejected =
       setBy?.file === undefined && setBy !== null
         ? undefined
@@ -796,7 +796,7 @@ export function checkBatch(state: InboxState, text: string, earlier: Earlier): B
       });
     } else {
       const holder =
-        setBy != null ? `command ${setBy.command} of inbox/${printable(setBy.file!)} set` : "portfolio.md holds";
+        setBy != null ? `command ${setBy.command} of inbox/${printable(setBy.file!)} set` : "the store holds";
       issues.push({
         command: first.command,
         line: first.line,

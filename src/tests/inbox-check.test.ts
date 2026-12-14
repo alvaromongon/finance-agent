@@ -118,7 +118,7 @@ describe("inbox:check", () => {
         const { lines, exitCode } = await checkInbox();
         assert.equal(exitCode, 1, lines.join("\n"));
         assert.match(lines[0], /^inbox\/a\.yaml: command 1, line 3: /);
-        assert.match(lines[0], /entry price of 100 USD.*stop of 150 USD that portfolio\.md holds/);
+        assert.match(lines[0], /entry price of 100 USD.*stop of 150 USD that the store holds/);
       });
 
       it("accepts that scale-in when a set_stop in the batch sets a stop below the entry price", async () => {
@@ -1032,7 +1032,7 @@ describe("inbox:check", () => {
     });
 
     describe("the initial stop of a lot", () => {
-      it("blames the set_stop of the lot's own currency, and names the stop portfolio.md holds", async () => {
+      it("blames the set_stop of the lot's own currency, and names the stop the store holds", async () => {
         await withPortfolio(
           portfolioMd({
             eur: [{ ticker: "TCK", units: 1, price: 100 }],
@@ -1044,7 +1044,7 @@ describe("inbox:check", () => {
         assert.equal(exitCode, 1);
         assert.match(
           lines[0],
-          /^inbox\/a\.yaml: command 2, line 6: the buy of TCK .*stop of 150 USD that portfolio\.md holds/,
+          /^inbox\/a\.yaml: command 2, line 6: the buy of TCK .*stop of 150 USD that the store holds/,
         );
         assert.equal(lines.length, 2, lines.join("\n"));
       });
@@ -1133,7 +1133,7 @@ describe("inbox:check", () => {
         const { lines } = await checkInbox();
         assert.match(
           lines.find((l) => l.startsWith("inbox/b.yaml"))!,
-          /stop of 200 USD that portfolio\.md holds/,
+          /stop of 200 USD that the store holds/,
         );
       });
 

@@ -1,8 +1,12 @@
 // A stand-in for the GitHub CLI: a `gh` on the PATH that writes down how it was called and answers the two reads of
-// the example scripts (the current repository and the list of workflows). Never the real GitHub.
+// the example scripts (the current repository and the list of workflows). It does not run `--jq`, so it answers a read
+// only when called with the flags and the filter that give that answer, and fails otherwise. Never the real GitHub.
 import { chmod, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+
+/** The filter that turns the list of workflows into one `<file> <state>` line each. */
+const WORKFLOW_FILTER = `.[] | "\\(.path | split("/") | last) \\(.state)"`;
 
 export interface FakeGh {
   dir: string;
@@ -19,13 +23,27 @@ export async function fakeGh(currentRepository: string, workflows: Record<string
   const list = Object.entries(workflows).map(([file, state]) => `${file} ${state}\n`);
   await writeFile(log, "");
   await writeFile(join(dir, "workflows"), list.join(""));
+  await writeFile(join(dir, "filter"), WORKFLOW_FILTER);
   await writeFile(
     join(dir, "gh"),
     `#!/bin/sh
 echo "$*" >> "${log}"
+refuse() {
+  echo "fake gh: unexpected call: $*" >&2
+  exit 1
+}
 case "$1 $2" in
-  "repo view") echo "${currentRepository}" ;;
-  "workflow list") cat "${join(dir, "workflows")}" ;;
+  "repo view")
+    [ "$*" = "repo view --json nameWithOwner --jq .nameWithOwner" ] || refuse "$*"
+    echo "${currentRepository}"
+    ;;
+  "workflow list")
+    case "$*" in
+      "workflow list --repo "*" --all --limit 200 --json path,state --jq $(cat "${join(dir, "filter")}")") ;;
+      *) refuse "$*" ;;
+    esac
+    cat "${join(dir, "workflows")}"
+    ;;
 esac
 `,
   );

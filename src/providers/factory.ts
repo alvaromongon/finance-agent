@@ -2,6 +2,9 @@
 // To add a new provider: (1) create src/providers/<name>.ts implementing
 // IMarketDataProvider, (2) register it here, (3) change the
 // MARKET_DATA_PROVIDER env var in GitHub Secrets. Business logic does not change.
+// The variable is honoured by the commands that call this factory: the heartbeat, the Monday briefing, the weekly
+// screening, `decisions:evaluate` and the demo. `analyze`, `screening:outcomes`, `inbox`, `decision:record`, the
+// recording of a decision (`decision.ts`) and `smoke-test` build `YahooFinanceProvider` directly.
 import { config } from "../config.js";
 import { FixturesProvider } from "./fixtures.js";
 import { YahooFinanceProvider } from "./yahoo-finance.js";

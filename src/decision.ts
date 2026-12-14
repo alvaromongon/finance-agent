@@ -65,7 +65,8 @@ export async function recordDecision(
   // Before writing anything: without a rules version there is no recordable
   // decision, and a Markdown log without its line in the decision log would
   // mean measuring halfway.
-  const accountEnv = readAccountEnv();
+  // Read for a BUY only, and before writing anything: an invalid value stops nothing but the purchase it concerns.
+  const accountEnv = rec.action === "BUY" ? readAccountEnv() : undefined;
   const [rulesVersion, history] = await Promise.all([readRulesVersion(), readDecisions()]);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -148,8 +149,7 @@ export async function recordOwnerDecision(
   const explicit = byId(input.related_id);
   if (input.related_id && !explicit) {
     const archive = unreadableArchive
-      ? `, and the archive in DECISIONS_ARCHIVE_DIR ${JSON.stringify(unreadableArchive.dir)} could not be read ` +
-        `(${unreadableArchive.cause})`
+      ? `, and the archive in DECISIONS_ARCHIVE_DIR ${JSON.stringify(unreadableArchive.dir)} ${unreadableArchive.cause}`
       : "";
     throw new Error(`related_id ${input.related_id} does not exist in logs/decisions.jsonl${archive}`);
   }

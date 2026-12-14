@@ -44,11 +44,17 @@ describe("demo against examples/brain", () => {
     assert.match(emails[0], /JNJ/);
   });
 
+  it("does not inherit the shell's ACCOUNT_ENV", async () => {
+    process.env.ACCOUNT_ENV = "demo";
+    await demo("USD");
+    assert.equal(process.env.ACCOUNT_ENV, "");
+  });
+
   it("leaves examples/brain untouched", async () => {
     const brain = join(import.meta.dirname, "..", "..", "examples", "brain");
     // The example starts from a deposit batch, not from a portfolio.md (#196); a demo run must leave nothing next to
     // it: no store, no logs (outbox, pending, decisions), and the batch still in `inbox/`, not in `inbox/applied/`.
-    assert.deepEqual(await readdir(brain), [
+    assert.deepEqual((await readdir(brain)).sort(), [
       "inbox",
       "portfolio-policy.md",
       "routines",
