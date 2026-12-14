@@ -1,7 +1,7 @@
 # Routine prompt: pending escalations
 
 Copy this into a Claude Code routine whose triggers are an API call (the heartbeat caller fires it,
-see `examples/workflows/heartbeat-eu-handoff.yml`) and a daily schedule as a fallback. Adjust the
+see `examples/workflows/heartbeat-eu-handoff.yml` or `heartbeat-us-handoff.yml`) and a daily schedule as a fallback. Adjust the
 two paths marked with `<...>`. Setup: `docs/routine-runner.md`.
 
 ---

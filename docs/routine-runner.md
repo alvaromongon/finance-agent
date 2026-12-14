@@ -15,7 +15,8 @@ runner uses. Everything here is an example to copy and adapt.
 | Emails                | `email-relay.yml` in GitHub Actions (required)                    | none: routines only queue them in `logs/outbox/`                        |
 
 The heartbeat still runs in GitHub Actions, with `analyst-provider: handoff`
-([`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml)). The routines
+([`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml),
+[`heartbeat-us-handoff.yml`](../examples/workflows/heartbeat-us-handoff.yml)). The routines
 answer the [pending escalations](glossary.md#pending-escalation) it leaves in `logs/pending/` and write to the same repository: they record each answer with `pending:record` and close the escalation by dropping a `resolve` batch in `inbox/` (never by editing `logs/pending/`). The system prompts the
 reasoning follows live in your brain, under `routines/`
 ([examples](../examples/brain/routines)); the orchestration prompts in this guide only say which
@@ -106,11 +107,10 @@ the screening drop their watchlist proposals in `inbox/`, which `inbox:ingest` a
    (it gives a URL and a token, shown once) and a **daily schedule** as a fallback. The fallback
    covers a failed webhook and escalations the heartbeat committed while the routine was running.
 2. Store the URL and the token as the repository secrets `ROUTINE_FIRE_URL` and `ROUTINE_TOKEN`.
-3. Use [`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml): its `wake-routine` job
+3. Use [`heartbeat-eu-handoff.yml`](../examples/workflows/heartbeat-eu-handoff.yml) or
+   [`heartbeat-us-handoff.yml`](../examples/workflows/heartbeat-us-handoff.yml), one per silo: its `wake-routine` job
    checks out the branch tip, fires the routine only after the commit job pushed, and only if
-   `logs/pending/` holds files. To adapt `heartbeat-us.yml` the same way: set
-   `analyst-provider: handoff`, drop `ANTHROPIC_API_KEY` from `secrets`, and copy the
-   `wake-routine` job (and the `needs` chain after `commit`). The fire request follows
+   `logs/pending/` holds files. The fire request follows
    [Trigger a routine](https://code.claude.com/docs/en/routines) (checked 2026-10-17). It is a
    research-preview feature, so the `anthropic-beta` header may change; recheck it from time to
    time. The `text` of the request reaches the session as untrusted informational data, and the
@@ -143,5 +143,5 @@ the JSON answer that news text is unlikely to contain.
 - [ ] Routine environment with the variables and network allowlist above.
 - [ ] `install-engine.sh` registered as a SessionStart hook, tag pinned.
 - [ ] Three routines created from the example prompts, allowed to push to the default branch.
-- [ ] `heartbeat-eu-handoff.yml` (adapted for USD if you use it) and `email-relay.yml` in `.github/workflows/`, with the
+- [ ] `heartbeat-eu-handoff.yml` and/or `heartbeat-us-handoff.yml`, and `email-relay.yml` in `.github/workflows/`, with the
       `ROUTINE_FIRE_URL`, `ROUTINE_TOKEN` and SMTP settings.
