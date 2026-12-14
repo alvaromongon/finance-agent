@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import yaml from "js-yaml";
 import { config } from "./config.js";
 import { normalizeEol } from "./utils/eol.js";
-import { expectedSchemaVersion, extractFrontmatter } from "./utils/vault-parser.js";
+import { extractFrontmatter, SCHEMA_VERSION } from "./utils/vault-parser.js";
 import { printable } from "./utils/printable.js";
 
 /** The configuration files the engine reads, relative to the data directory (the brain). */
@@ -90,7 +90,7 @@ function validateUniverse(text: string): FieldError[] {
   } catch (err) {
     errors.push({ field: "frontmatter", reason: `not valid YAML: ${(err as Error).message.split("\n")[0]}` });
   }
-  const expected = expectedSchemaVersion("screening-universe.md");
+  const expected = SCHEMA_VERSION;
   if (version == null && errors.length === 0) {
     errors.push({
       field: "schema_version",

@@ -46,7 +46,7 @@ export interface RepairInput {
   starting?: InboxState;
   /**
    * The watchlist before the first batch (the store's `startingWatchlist`, or its last readable copy's), as `starting` is for the
-   * silos (#140). Absent: the state never held the watchlist (it was still `watchlist.md`), or nothing tells what it began with.
+   * silos (#140). Absent: nothing tells what it began with.
    */
   startingWatchlist?: readonly WatchlistEntry[];
   rulesVersion: string;

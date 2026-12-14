@@ -10,27 +10,6 @@ import { mkdtemp, rm, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
-const WATCHLIST_MD = `---
-schema_version: 1
----
-
-\`\`\`yaml
-watchlist:
-  - ticker: aapl
-    name: Apple
-    market: NASDAQ
-    currency: USD
-    horizon: medium
-    thesis: "t"
-  - ticker: "M&M.NS"
-    name: Mahindra
-    market: NSE
-    currency: EUR
-    horizon: medium
-    thesis: "t"
-\`\`\`
-`;
-
 const UNIVERSE_MD = `---
 schema_version: 1
 next_review: 2099-01-01
@@ -132,7 +111,6 @@ describe("tickers at every boundary", () => {
     await rm(path("logs"), { recursive: true, force: true });
     await mkdir(path("logs", "pending"), { recursive: true });
     await mkdir(path("logs", "pending-screening"), { recursive: true });
-    await writeFile(path("watchlist.md"), WATCHLIST_MD, "utf8");
     await writeFile(path("screening-universe.md"), UNIVERSE_MD, "utf8");
     await writeFile(path("screening-log.md"), SCREENING_LOG_MD, "utf8");
     warnings.length = 0;
@@ -142,17 +120,6 @@ describe("tickers at every boundary", () => {
   const quiet = () => mock.restoreAll();
 
   describe("a value that does not parse: skipped by the readers that carry on, refused by the two that refuse", () => {
-    it("the watchlist: skipped with a warning naming the entry", async () => {
-      const entries = await vaultIo.readWatchlistSkippingBadTickers("EUR");
-      assert.deepEqual(entries, []);
-      assert.ok(warnings.some((w) => w.includes("watchlist.md: entry 2") && w.includes("skipped")));
-      assert.deepEqual(
-        (await vaultIo.readWatchlistSkippingBadTickers("USD")).map((e) => e.ticker),
-        ["AAPL"],
-      );
-      assert.deepEqual(await vaultIo.readAllWatchlistTickers(), ["AAPL"]);
-    });
-
     it("the screening universe: the entry is skipped with a warning, the known pools are read, other keys are ignored", async () => {
       const universe = await weekly.readUniverse();
       assert.deepEqual(

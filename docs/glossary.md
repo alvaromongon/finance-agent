@@ -203,9 +203,8 @@ The tickers the [heartbeat](#heartbeat) scans every day for [setups](#setup): th
 ticker that is not on the list of its [silo](#silo) is flagged `not_in_watchlist`). It is engine state (#140), kept in the
 [store](#store) with the list it began with, and changed only by the `watch` and `stop_watching` [commands](#command) of a
 [batch](#batch): the weekly [screening](#screening) and the Monday briefing propose entries and exits by dropping such a
-batch in the [inbox](#inbox), and `inbox:ingest` applies it. `watchlist.md` is a view the engine generates from it, read by
-nobody once the store holds the list; before the first `inbox:ingest` after that it is the state, as it always was, and seeds the
-store. A ticker is on it once, in one silo. A position is watched for risk whether or not its ticker is on the watchlist.
+batch in the [inbox](#inbox), and `inbox:ingest` applies it. `watchlist.md` is a view the engine generates from it,
+read by nobody. A ticker is on it once, in one silo. A position is watched for risk whether or not its ticker is on the watchlist.
 
 ### Compare-and-swap
 
@@ -317,8 +316,8 @@ one letter or digit, and no two dots in a row and no leading dot. The engine mak
 by parsing, so `tck` and `TCK` are one ticker everywhere and two tickers are equal exactly when
 they are the same string. A value that does not parse (for example `M&M.NS` or `A..B`) is not a
 ticker. The rule against `..` and a leading dot narrowed the pattern without a `schema_version`
-bump, because the owner approved it on 2026-10-26. A row or entry with such a value is skipped with
-a warning by the tolerant readers, while some commands refuse the file, naming it and the row. A
+bump, because the owner approved it on 2026-10-26. A batch or a store with such a value is
+refused, naming it; a screening-universe entry or screening-log row with one is skipped with a warning. A
 decision-log line with one is skipped with a warning by every reader.
 
 ### Money

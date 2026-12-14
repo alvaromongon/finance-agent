@@ -1,7 +1,6 @@
 /**
- * The portfolio state port (#130, ADR-0015, ADR-0017): one read for every flow, from the engine's own store, the two
- * policies a flow applies to what could not be read, and the write of the prices, which take the model's values, never
- * text. Temporary vault, no network. VAULT_PROJECT_DIR is set before the first import of the engine.
+ * The portfolio state port (#130, ADR-0015, ADR-0017): one read for every flow, from the engine's own store, and the
+ * write of the prices, which take the model's values, never text. Temporary vault, no network. VAULT_PROJECT_DIR is set before the first import of the engine.
  */
 import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
@@ -78,7 +77,7 @@ describe("the portfolio state port", () => {
   });
 
   describe("the one read", () => {
-    it("gives the silo's model with every amount in the silo's currency, and nothing unread", async () => {
+    it("gives the silo's model with every amount in the silo's currency", async () => {
       await put(portfolioMd([TCK_ROW], [TCK_LOT]));
 
       const usd = await store.readPortfolio("USD");
@@ -93,14 +92,12 @@ describe("the portfolio state port", () => {
         usd.portfolio.lots.map((l) => [l.ticker, l.entryId, l.units]),
         [[tk("TCK"), "lot-tck", 2]],
       );
-      assert.deepEqual([usd.lotsProblem, usd.skippedRows, usd.unreadableCells], [null, [], []]);
-      assert.equal(usd.portfolio.skippedLotRows, undefined);
     });
 
     it("reads the silos independently, and one that is empty is not an error", async () => {
       await put(portfolioMd([], []));
       const read = await store.readPortfolio("EUR");
-      assert.deepEqual([read.portfolio.positions, read.portfolio.lots, read.lotsProblem], [[], [], null]);
+      assert.deepEqual([read.portfolio.positions, read.portfolio.lots], [[], []]);
     });
 
     it("refuses a flow with no store: no silo has been started, and the first deposit is what starts it (#196)", async () => {
@@ -126,7 +123,6 @@ describe("the portfolio state port", () => {
       );
       const both = await store.readBothPortfolios();
       assert.deepEqual([both.EUR?.portfolio.cash, both.USD?.portfolio.cash], [500, 1000]);
-      assert.deepEqual(both.USD?.skippedRows, []);
     });
 
     it("says a silo it does not hold is absent", async () => {
@@ -144,48 +140,6 @@ describe("the portfolio state port", () => {
       doc.silos.USD.cash = "1000 USD";
       await writeFile(storeFile(), JSON.stringify(doc), "utf8");
       await assert.rejects(() => store.readPortfolio("USD"), /state\/portfolio\.json: silos\.USD\.cash/);
-    });
-  });
-
-  describe("what each flow does with what could not be read", () => {
-    /** A read that says what it could not read: the shape the flows' policies are written for. */
-    const unread = async () => ({
-      ...(await store.readPortfolio("USD")),
-      skippedRows: [
-        'portfolio.md (USD): ## USD — Positions: Ticker "M&M.NS" is not a ticker (row skipped: it is not watched until fixed)',
-      ],
-      unreadableCells: ["portfolio.md (USD): ## USD — Cash: Available cash is too large to count in cents"],
-    });
-
-    beforeEach(async () => {
-      await put(portfolioMd([TCK_ROW], [TCK_LOT]));
-    });
-
-    it("the strict flows (the evaluation) refuse a Positions row that is not a ticker, naming it, without the skipped-row suffix", async () => {
-      await assert.rejects(
-        () => unread().then(store.requireReadable),
-        (err: Error) =>
-          err.message.includes('## USD — Positions: Ticker "M&M.NS"') && !err.message.includes("row skipped"),
-      );
-    });
-
-    it("the strict flows refuse a Lots table that does not read, with the parser's own error", async () => {
-      await assert.rejects(
-        async () =>
-          store.requireReadable({ ...(await store.readPortfolio("USD")), lotsProblem: "portfolio.md (USD): x" }),
-        (err: Error) => err.name === "LotsTableError" && err.message.includes("portfolio.md (USD)"),
-      );
-    });
-
-    it("the flows that do not use the lots carry on, and warn of the rest", async () => {
-      const portfolio = store.ignoringLots(await unread());
-      assert.deepEqual(
-        portfolio.positions.map((p) => p.ticker),
-        ["TCK"],
-      );
-      assert.equal(portfolio.cash, 1000);
-      assert.ok(warnings.some((w) => w.includes("M&M.NS")));
-      assert.ok(warnings.some((w) => w.includes("too large to count")));
     });
   });
 
@@ -401,9 +355,9 @@ describe("the portfolio state port", () => {
       assert.throws(() => store.readAccountEnv(), /ACCOUNT_ENV="demo" is invalid \(values: real \| paper\)/);
     });
 
-    it("does not come from portfolio.md or from the store", async () => {
+    it("does not come from portfolio.md", async () => {
       delete process.env.ACCOUNT_ENV;
-      await put(portfolioMd([TCK_ROW], [TCK_LOT]), { accountEnv: "real" });
+      await put(portfolioMd([TCK_ROW], [TCK_LOT]));
       await writeFile(file(), "---\nschema_version: 2\naccount_env: real\n---\n", "utf8");
       assert.equal(store.readAccountEnv(), undefined);
     });

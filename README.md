@@ -62,7 +62,7 @@ In GitHub Actions they come from repository variables and secrets.
 
 1. **Data directory.** Copy [`examples/brain/`](examples/brain) to your own repository and set `VAULT_PROJECT_DIR` to it. Fill in:
    - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#portfoliomd)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
-   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#watchlistmd));
+   - your [watchlist](docs/glossary.md#watchlist), which starts with `watch` commands in a batch, as in the example above: the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too), and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#watchlistmd));
    - `screening-universe.md` and the theses, which you keep editing by hand.
    - The configuration files (`strategies/base.md`, `portfolio-policy.md`, `screening-universe.md` and the `routines/` prompts) are validated each time a run reads them: the engine keeps the last valid version in `state/config/`, runs on it while a file you edited does not validate, and says so in every heartbeat digest and in the Monday briefing email ([the files](docs/input-format.md#configuration-files), [last valid configuration](docs/glossary.md#last-valid-configuration)).
 
@@ -308,14 +308,12 @@ Code, comments and docs are in English.
 ```mermaid
 flowchart LR
   subgraph data["Your data repository (brain)"]
-    P[portfolio.md]
-    W[watchlist.md]
+    P[(state/portfolio.json)]
     U[screening-universe.md]
     L[(logs/decisions.jsonl)]
   end
   Y[Yahoo Finance] --> H
-  P --> H
-  W --> H["Heartbeat: signals, setups, eligibility, sizing (no LLM)"]
+  P -- "portfolio and watchlist" --> H["Heartbeat: signals, setups, eligibility, sizing (no LLM)"]
   H -- "buyable setups and risk triggers only" --> C{{"Claude (api or handoff)"}}
   C --> V[Validate the ticket]
   H -- "blocked and armed setups" --> L

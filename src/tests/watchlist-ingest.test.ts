@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import { portfolioMd, watchlistMd } from "./fixtures/inbox.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 interface StoreDoc {
   silos: Record<string, { cash: string }>;
@@ -71,19 +71,17 @@ describe("the watchlist is engine state", () => {
     await mkdir(dir("strategies"), { recursive: true });
     await writeFile(dir("strategies", "base.md"), `---\nversion: "1.4"\n---\n`, "utf8");
     await writeState(dir(), portfolioMd({ eurCash: "0.00", usdCash: "0.00" }));
-    // The old file the first ingest seeds the watchlist of the store from.
-    await writeFile(
-      dir("watchlist.md"),
+    await writeWatchlist(
+      dir(),
       watchlistMd([
         ["SAP.DE", "EUR"],
         ["KO", "USD"],
       ]),
-      "utf8",
     );
   });
 
   describe("watch and stop_watching", () => {
-    it("the first ingest seeds the store from watchlist.md, and watch adds a ticker with the day it joined", async () => {
+    it("watch adds a ticker with the day it joined", async () => {
       const result = await apply("a.yaml", batch(WATCH("AMD", "USD", "note: Data-center share gains\nhorizon: short")));
       assert.equal(result.exitCode, 0, result.lines.join("\n"));
       const doc = await storeDoc();
@@ -171,11 +169,11 @@ describe("the watchlist is engine state", () => {
     it("every reader reads the store: a hand edit of the view changes nothing, and the next change overwrites it", async () => {
       await writeFile(dir("watchlist.md"), watchlistMd([["EDITED", "USD"]]), "utf8");
       assert.deepEqual(
-        (await vaultIo.readWatchlistSkippingBadTickers("USD")).map((e) => e.ticker),
+        (await vaultIo.readWatchlist("USD")).map((e) => e.ticker),
         ["KO", "AMD"],
       );
       assert.deepEqual(
-        (await vaultIo.readWatchlistSkippingBadTickers("EUR")).map((e) => e.ticker),
+        (await vaultIo.readWatchlist("EUR")).map((e) => e.ticker),
         ["SAP.DE"],
       );
       assert.deepEqual(await vaultIo.readAllWatchlistTickers(), ["SAP.DE", "KO", "AMD"]);
@@ -188,38 +186,35 @@ describe("the watchlist is engine state", () => {
       await writeFile(dir("watchlist.md"), watchlistMd([["EDITED", "USD"]]), "utf8");
       await writeFile(dir("state", "portfolio.json"), '{"silos": {', "utf8");
       assert.deepEqual(
-        (await vaultIo.readWatchlistSkippingBadTickers("USD")).map((e) => e.ticker),
+        (await vaultIo.readWatchlist("USD")).map((e) => e.ticker),
         ["KO", "AMD"],
       );
     });
 
     it("the date an entry joined is the one of its watch command", async () => {
-      const entries = await vaultIo.readWatchlistSkippingBadTickers("USD");
+      const entries = await vaultIo.readWatchlist("USD");
       assert.deepEqual([...(await vaultIo.readWatchlistAddedOn(entries))], [["AMD", "2026-11-20"]]);
     });
   });
 
-  describe("a store written before the watchlist was state", () => {
-    it("reads the watchlist from watchlist.md until an ingest seeds it, and nothing of it is lost", async () => {
+  describe("watchlist.md is never read", () => {
+    it("a store that says nothing of the watchlist holds an empty one, whatever watchlist.md lists", async () => {
       assert.equal((await apply("a.yaml", batch(DEPOSIT))).exitCode, 0);
       const doc = JSON.parse(await read("state", "portfolio.json"));
       delete doc.watchlist;
       delete doc.starting_watchlist;
       await writeFile(dir("state", "portfolio.json"), JSON.stringify(doc), "utf8");
-      await writeFile(dir("watchlist.md"), watchlistMd([["SAP.DE", "EUR"]]), "utf8");
+      await writeFile(dir("watchlist.md"), watchlistMd([["EDITED", "USD"]]), "utf8");
 
-      assert.deepEqual(
-        await vaultIo.readAllWatchlistTickers(),
-        ["SAP.DE"],
-        "no list in the store: the file is the state",
-      );
+      assert.deepEqual(await vaultIo.readAllWatchlistTickers(), []);
       assert.equal((await apply("b.yaml", batch(WATCH("AMD")))).exitCode, 0);
-      assert.deepEqual(await tickers(), ["SAP.DE", "AMD"]);
+      assert.deepEqual(await tickers(), ["AMD"]);
+      assert.doesNotMatch(await read("watchlist.md"), /EDITED/);
     });
   });
 
   describe("a correction replays the watchlist commands with the batches", () => {
-    it("keeps the list: a retired seeded entry stays retired, and a watched ticker stays watched", async () => {
+    it("keeps the list: a retired entry of the starting list stays retired, and a watched ticker stays watched", async () => {
       await apply("1-deposit.yaml", batch(DEPOSIT));
       await apply("2-buy.yaml", batch(WATCH("AMD"), STOP_WATCHING("KO"), BUY, STOP));
       const before = await tickers();

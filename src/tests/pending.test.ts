@@ -13,7 +13,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, access } from "node:f
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { lotsSection } from "./fixtures/lots.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -115,8 +115,8 @@ describe("pending.ts", () => {
   before(async () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-pending-"));
     await mkdir(join(vaultDir, "logs"), { recursive: true });
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeState(vaultDir, PORTFOLIO_MD);
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), STRATEGY_MD, "utf8");
 
@@ -642,7 +642,7 @@ describe("pending.ts", () => {
       assert.ok(!content.includes("Posición en rango"), "invalid strength is discarded");
     });
 
-    it("recordPending throws if the pending file ticker is in neither watchlist.md nor portfolio.md", async () => {
+    it("recordPending throws if the pending file ticker is neither on the watchlist nor held", async () => {
       const filename = "2026-07-15-unknown.md";
       const content = PENDING_MD.replace(/ticker: XOM/, "ticker: UNKNOWN").replace(/XOM/g, "UNKNOWN");
       await writeFile(join(vaultDir, "logs", "pending", filename), content, "utf8");
@@ -650,7 +650,7 @@ describe("pending.ts", () => {
       const rec = validRecommendation();
       rec.ticker = "UNKNOWN";
 
-      await assert.rejects(() => recordPending(filename, rec), /UNKNOWN is in neither watchlist\.md nor portfolio\.md/);
+      await assert.rejects(() => recordPending(filename, rec), /UNKNOWN is neither on the watchlist nor held/);
     });
 
     // ADR-0007: A position without a watchlist.md entry can be resolved

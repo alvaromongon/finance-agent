@@ -50,14 +50,14 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
   // broker would show today (the same cash and positions), so the demo does not warn of a stale portfolio.
   const { ingestInbox } = await import("./inbox.js");
   const { asNumber } = await import("./money.js");
-  const { readBothPortfolios, requireReadable } = await import("./portfolio-store.js");
+  const { readBothPortfolios } = await import("./portfolio-store.js");
   const now = new Date();
   const start = await ingestInbox(now);
   if (start.exitCode !== 0) throw new Error(`The example batch was not applied:\n${start.lines.join("\n")}`);
   const silos = await readBothPortfolios();
   const snapshot = [silos.EUR, silos.USD].flatMap((read) => {
     if (read === undefined) return [];
-    const { currency, cash, positions } = requireReadable(read);
+    const { currency, cash, positions } = read.portfolio;
     const held = positions.map((p) => `\n      - ticker: ${p.ticker}\n        units: ${p.volume}`).join("");
     return [
       `  - command: snapshot\n    date: ${now.toISOString().slice(0, 10)}\n    cash: ${asNumber(cash)} ${currency}\n    positions:${held || " []"}`,

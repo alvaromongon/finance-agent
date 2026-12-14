@@ -14,7 +14,7 @@ import type { Decision } from "../decisions.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const TODAY = "2026-09-14";
 
@@ -116,9 +116,9 @@ describe("decision:record (recordOwnerDecision)", () => {
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeFile(decisionsPath(), JSON.stringify(proposal) + "\n", "utf8");
     await writeState(vaultDir, PORTFOLIO_MD);
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
   });
 
   const adjustment = async (date = "2026-09-11") => {

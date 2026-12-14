@@ -20,7 +20,7 @@
 process.env.OUTPUT_LANGUAGE = "es";
 import { describe, it, before, after, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile, readFile, mkdir } from "node:fs/promises";
+import { mkdtemp, rm, readFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -40,7 +40,7 @@ import type { TicketValidation } from "../risk.js";
 import { SPANISH } from "./fixtures/spanish.js";
 import { lotId, lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -144,8 +144,8 @@ describe("Integration — engine", () => {
     process.env.STOP_PROXIMITY_PCT = "3";
 
     // 3. Write fixtures to disk
-    await writeFile(join(tempDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeState(tempDir, PORTFOLIO_MD);
+    await writeWatchlist(tempDir, WATCHLIST_MD);
 
     // 4. Dynamic imports: config.ts is evaluated here for the first time,
     //    when VAULT_PROJECT_DIR is already set.
@@ -153,9 +153,9 @@ describe("Integration — engine", () => {
     const hb = await import("../heartbeat.js");
     const risk = await import("../risk.js");
 
-    readWatchlist = vaultIo.readWatchlistSkippingBadTickers;
+    readWatchlist = vaultIo.readWatchlist;
     const store = await import("../portfolio-store.js");
-    readPortfolio = async (currency) => store.requireReadable(await store.readPortfolio(currency));
+    readPortfolio = async (currency) => (await store.readPortfolio(currency)).portfolio;
     updatePortfolioPrices = store.recordPrices;
     writeDecisionLog = vaultIo.writeDecisionLog;
     getLastLogForTicker = vaultIo.getLastLogForTicker;
@@ -221,16 +221,7 @@ describe("Integration — engine", () => {
     });
 
     it("every other vault file stays at schema_version 1, including the ones the engine writes", async () => {
-      assert.equal((await readWatchlist("EUR")).length, 1, "watchlist.md v1 is read");
-    });
-
-    it("readWatchlist rejects a watchlist without schema_version", async () => {
-      await writeFile(join(tempDir, "watchlist.md"), WATCHLIST_MD.replace("schema_version: 1\n", ""), "utf8");
-      try {
-        await assert.rejects(readWatchlist("EUR"), /watchlist\.md.*schema_version/);
-      } finally {
-        await writeFile(join(tempDir, "watchlist.md"), WATCHLIST_MD, "utf8");
-      }
+      assert.equal((await readWatchlist("EUR")).length, 1);
     });
 
     it("appendScreeningLogEntries creates the screening-log with version and header, and reads it back", async () => {

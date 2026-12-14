@@ -110,8 +110,6 @@ export const es: Messages = {
     labels: {
       breaches: "stop cruzado",
       lots: "problema con los lotes",
-      tickers: "ticker que no se lee",
-      unreadableCells: "celda que no se puede contar",
       noStop: "posición sin stop",
       rejectedBatches: "lote rechazado",
       pendingEscalations: "escalado pendiente",
@@ -145,7 +143,7 @@ export const es: Messages = {
     lotsIntro: [
       `## Problema con los lotes`,
       ``,
-      `La tabla \`Lots\` no se puede leer, falta, o no concuerda con \`Positions\` o con el registro de decisiones. El`,
+      `Los lotes no concuerdan con \`Positions\` o con el registro de decisiones. El`,
       `heartbeat sigue vigilando tus posiciones (stops, \`Volume\`, \`Avg price\`), pero la evaluación no se`,
       `ejecuta hasta que se corrija:`,
       ``,
@@ -246,24 +244,6 @@ export const es: Messages = {
       ``,
       `La instantánea del silo ${currency} del **${date}** coincide con el estado del motor: el efectivo y cada posición.`,
     ],
-    tickersIntro: [
-      `## \`portfolio.md\` o \`watchlist.md\`: ticker que no se lee`,
-      ``,
-      `Estas filas tienen un ticker fuera del patrón (letras, dígitos y \`. - ^ =\`, con al menos una letra o un dígito, sin dos puntos seguidos ni punto inicial) y se omiten. El heartbeat sigue`,
-      `vigilando todo lo demás, pero no vigila estas filas hasta que se corrijan.`,
-      `Las filas:`,
-      ``,
-    ],
-    tickersOutro: [``, `Corrige el ticker a mano (ver \`docs/input-format.md\`).`],
-    unreadableCellsIntro: [
-      `## \`portfolio.md\`: celda que no se puede contar`,
-      ``,
-      `Estas celdas tienen un importe demasiado grande para contarlo en céntimos. Se leen como no legibles (un P/L`,
-      `como 0, el efectivo disponible como 0, el efectivo total como ausente) y la fila se sigue vigilando. Leer el`,
-      `efectivo disponible o total como 0 o ausente solo puede recortar o bloquear una compra, nunca agrandarla; el P/L es solo informativo:`,
-      ``,
-    ],
-    unreadableCellsOutro: [``, `Corrige la celda a mano (ver \`docs/input-format.md\`).`],
     tightIntro: (minAtr) => [
       `## Stops demasiado ceñidos`,
       ``,

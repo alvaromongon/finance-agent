@@ -3,6 +3,17 @@
 # docs/input-format.md (`inbox/*.yaml`). Fictitious amounts: replace them with yours.
 schema_version: 1
 commands:
+  # The watchlist: the assets the heartbeat scans every day for an entry setup.
+  - command: watch
+    currency: EUR
+    ticker: AIR.PA
+    note: "Example thesis: commercial aircraft backlog covers years of deliveries."
+    date: 2026-09-01
+  - command: watch
+    currency: USD
+    ticker: JNJ
+    note: "Example thesis: defensive cash flows with a pharma pipeline catalyst."
+    date: 2026-09-01
   - command: deposit
     amount: 1560.00 EUR
     date: 2026-09-01

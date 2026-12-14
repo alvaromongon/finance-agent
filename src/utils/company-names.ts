@@ -2,7 +2,7 @@
 // the watchlist entry. It is only presentation: nothing here ever stops a run.
 import yaml from "js-yaml";
 import { readConfiguration } from "../configuration.js";
-import { readWatchlistSkippingBadTickers } from "../vault-io.js";
+import { readWatchlist } from "../vault-io.js";
 import { printable } from "./printable.js";
 import { CURRENCIES } from "../types.js";
 
@@ -30,11 +30,8 @@ async function universeEntries(): Promise<unknown[]> {
   return Object.values(parsed?.universe ?? {}).flatMap((pool) => (Array.isArray(pool) ? (pool as unknown[]) : []));
 }
 
-/** A bad watchlist row is already warned about by the run that reads it. */
-const ignore = (): undefined => undefined;
-
 async function watchlistEntries(): Promise<unknown[]> {
-  const silos = await Promise.all(CURRENCIES.map((c) => readWatchlistSkippingBadTickers(c, ignore)));
+  const silos = await Promise.all(CURRENCIES.map((c) => readWatchlist(c)));
   return silos.flat();
 }
 

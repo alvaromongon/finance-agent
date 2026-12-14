@@ -131,7 +131,6 @@ export async function repairStore(now: Date = new Date()): Promise<RepairOutcome
     // The watchlist is rebuilt from the list the store began with and the `watch` and `stop_watching` commands applied (#140).
     ...(plan.state.watchlist !== undefined ? { watchlist: [...plan.state.watchlist] } : {}),
     ...(startingWatchlist !== undefined ? { startingWatchlist } : {}),
-    ...(old?.accountEnv !== undefined ? { accountEnv: old.accountEnv } : {}),
     unmoved: old?.unmoved ?? [],
     pendingDecisions: lines.map((d) => JSON.stringify(d)),
     // A store that cannot be read gets its closed escalations back from the `resolve` commands of the applied batches.

@@ -18,21 +18,12 @@ const PRICE_TOLERANCE = 1e-6;
 const where = (portfolio: PortfolioSnapshot): string => portfolioWhere(portfolio.currency);
 
 /**
- * Problems of a silo's `Volume` against its lots, from `portfolio.md` alone: a row of `Lots` the reader
- * skipped (it names the row and the reason), a ticker on several `Positions` rows (it names the ticker
- * and the rows as written), then a ticker whose `Volume` is not the sum of the `Units` of its lots (a
- * position with no lots, or lots of a ticker with no position row, count too). One message per problem,
- * empty if it is consistent. A ticker with a skipped row gets only that message: its `Volume` cannot
- * match lots that are not all read, so saying so too would repeat the same problem.
+ * Problems of a silo's `Volume` against its lots, from the portfolio alone: a ticker on several `Positions` rows,
+ * then a ticker whose `Volume` is not the sum of the `Units` of its lots (a position with no lots, or lots of a ticker
+ * with no position row, count too). One message per problem, empty if it is consistent.
  */
 export function volumeMismatches(portfolio: PortfolioSnapshot): string[] {
-  return volumeProblems(portfolio, new Set());
-}
-
-/** `volumeMismatches`, leaving out the `Volume` message of `unreadable` tickers besides those of the skipped rows. */
-function volumeProblems(portfolio: PortfolioSnapshot, unreadable: ReadonlySet<Ticker>): string[] {
   const at = where(portfolio);
-  const skipped = portfolio.skippedLotRows ?? [];
   const lotUnits = new Map<Ticker, number>();
   for (const lot of portfolio.lots) lotUnits.set(lot.ticker, (lotUnits.get(lot.ticker) ?? 0) + lot.units);
 
@@ -46,18 +37,15 @@ function volumeProblems(portfolio: PortfolioSnapshot, unreadable: ReadonlySet<Ti
       own.reduce((sum, p) => sum + p.volume, 0),
     );
 
-  const problems = skipped.map((row) => `${at}: ${row.message}`);
+  const problems: string[] = [];
   for (const [ticker, own] of rows) {
     if (own.length > 1) {
-      const written = own.map((p) => p.written ?? p.ticker).join(", ");
       problems.push(
-        `${at}: ${ticker} is on ${own.length} rows of "## ${portfolio.currency} — Positions" (${written}): merge them into one row`,
+        `${at}: ${ticker} is on ${own.length} rows of "## ${portfolio.currency} — Positions": merge them into one row`,
       );
     }
   }
-  const held = new Set([...unreadable, ...skipped.flatMap((row) => (row.ticker ? [row.ticker] : []))]);
   for (const ticker of new Set([...volumes.keys(), ...lotUnits.keys()])) {
-    if (held.has(ticker)) continue;
     const volume = volumes.get(ticker) ?? 0;
     const units = lotUnits.get(ticker) ?? 0;
     if (Math.abs(volume - units) > UNITS_TOLERANCE) {
@@ -127,27 +115,9 @@ export function lotsMismatches<C extends Currency>(
     }
   }
 
-  // A skipped row of Lots stands for a lot the check cannot see: the entry it belongs to (by its id, or by
-  // the ticker the log gives that id) is not reported as missing or as a Volume that does not add up.
-  const skipped = portfolio.skippedLotRows ?? [];
-  const skippedIds = new Set(skipped.flatMap((row) => (row.entryId ? [row.entryId] : [])));
-  const unreadable = new Set<Ticker>();
-  for (const id of skippedIds) {
-    const ticker = byId.get(id)?.ticker;
-    if (ticker) unreadable.add(ticker);
-  }
-  const heldTickers = new Set([...unreadable, ...skipped.flatMap((row) => (row.ticker ? [row.ticker] : []))]);
-
   const usedUp = usedUpEntries(decisions);
-  problems.push(...volumeProblems(portfolio, unreadable));
-  problems.push(
-    ...entriesWithoutLot(
-      portfolio,
-      decisions,
-      usedUp,
-      (d) => skippedIds.has(d.id) || (d.ticker != null && heldTickers.has(d.ticker)),
-    ),
-  );
+  problems.push(...volumeMismatches(portfolio));
+  problems.push(...entriesWithoutLot(portfolio, decisions, usedUp));
   problems.push(...lotsAlreadyUsedUp(portfolio, usedUp));
   return problems;
 }
@@ -204,14 +174,12 @@ function usedUpEntries(decisions: readonly Decision[]): ReadonlySet<string | und
  * lot contract are checked: their log line carries `units`, which the inbox writes on every
  * entry from #42 on. An entry without it predates the lots and is out of the check, cited by an exit or
  * not (a v1 position still open, an exit that cited only the latest entry of a scale-in, an exit with
- * no `related_id`). An entry whose lot is a skipped row of `Lots` (by id, or by ticker) is left out: that
- * row is reported by itself.
+ * no `related_id`).
  */
 function entriesWithoutLot(
   portfolio: PortfolioSnapshot,
   decisions: readonly Decision[],
   used: ReadonlySet<string | undefined>,
-  hasSkippedRow: (entry: Decision) => boolean,
 ): string[] {
   const lotted = new Set(portfolio.lots.map((l) => l.entryId));
   return decisions
@@ -222,8 +190,7 @@ function entriesWithoutLot(
         d.ticker != null &&
         d.currency === portfolio.currency &&
         !used.has(d.id) &&
-        !lotted.has(d.id) &&
-        !hasSkippedRow(d),
+        !lotted.has(d.id),
     )
     .map((d) => `${where(portfolio)}: ${d.ticker}: entry ${d.id} is open in the decision log but has no lot in Lots`);
 }

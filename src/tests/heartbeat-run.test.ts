@@ -18,7 +18,7 @@ import type { IMarketDataProvider, HistoricalBar } from "../providers/types.js";
 import type { IAnalystProvider } from "../analyst/types.js";
 import type { Currency, PortfolioSnapshot, Signal } from "../types.js";
 import { entryLines, lotsSection, type HeldLot } from "./fixtures/lots.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -147,7 +147,7 @@ describe("runHeartbeat", () => {
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "1.0"\n---\n`, "utf8");
     await mkdir(join(vaultDir, "routines"), { recursive: true });
     await writeFile(join(vaultDir, "routines", "execution-analysis.md"), "Reasoner instructions.\n", "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
     await setPortfolio(MSFT_ROW, [MSFT_LOT]);
   });
 
@@ -509,26 +509,6 @@ describe("runHeartbeat", () => {
       await heartbeat();
       const [email] = await outbox();
       assert.match(email.subject, /stop cruzado: CAT/);
-    });
-  });
-
-  describe("a ticker that does not parse (ADR-0016): the entry is skipped, the rest keeps working", () => {
-    it("a watchlist entry of another currency: the USD run is not stopped and the digest names the entry", async () => {
-      await setPortfolio(`${MSFT_ROW}\n${CAT_ROW}`, [MSFT_LOT, CAT_LOT]);
-      const list = await readFile(join(vaultDir, "watchlist.md"), "utf8");
-      await writeFile(
-        join(vaultDir, "watchlist.md"),
-        list.replace(
-          "\n```\n",
-          '\n  - ticker: "M&M.NS"\n    name: Mahindra\n    market: NSE\n    currency: EUR\n    horizon: medium\n    thesis: "x"\n```\n',
-        ),
-        "utf8",
-      );
-      await heartbeat();
-
-      const [email] = await outbox();
-      assert.match(email.subject, /stop cruzado: CAT/);
-      assert.match(email.body, /watchlist\.md: entry 3.*M&M\.NS/);
     });
   });
 

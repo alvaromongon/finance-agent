@@ -27,19 +27,19 @@ ships with a migration script, except for the exceptions listed below. The
 `version` in `strategies/base.md` is the version of the trading rules, not of
 this format.
 
-| File                                   | Versioned                   | Version | Parsed parts                                                     |
-| -------------------------------------- | --------------------------- | ------- | ---------------------------------------------------------------- |
-| `portfolio.md`                         | yes (generated view)        | **2**   | None: generated from the store, nothing reads it                 |
-| `state/portfolio.json`                 | yes (written by the engine) | **1**   | All of it: the engine's store of the portfolio                   |
-| `telemetry/prices-<ccy>.json`          | yes (written by the engine) | **1**   | All of it: the last prices of a silo (not state, #133)           |
-| `inbox/*.yaml`                         | yes                         | **1**   | Frontmatter-less YAML: `schema_version` and `commands`           |
-| `watchlist.md`                         | yes                         | 1       | First ` ```yaml ` block: seeds the store, then generated from it |
-| `screening-universe.md`                | yes                         | 1       | Frontmatter, first ` ```yaml ` block                             |
-| `screening-log.md`                     | yes                         | 1       | The table                                                        |
-| `tesis/tesis-<slug>.md`                | yes                         | 1       | Frontmatter                                                      |
-| `logs/<YYYY-MM-DD>-<ticker>.md`        | no (written by the engine)  | -       | Frontmatter                                                      |
-| `strategies/base.md`                   | no                          | -       | Frontmatter `version` (rules version) and text                   |
-| `portfolio-policy.md`, `routines/*.md` | no                          | -       | Text only, passed to the reasoning model                         |
+| File                                   | Versioned                   | Version | Parsed parts                                           |
+| -------------------------------------- | --------------------------- | ------- | ------------------------------------------------------ |
+| `portfolio.md`                         | yes (generated view)        | **2**   | None: generated from the store, nothing reads it       |
+| `state/portfolio.json`                 | yes (written by the engine) | **1**   | All of it: the engine's store of the portfolio         |
+| `telemetry/prices-<ccy>.json`          | yes (written by the engine) | **1**   | All of it: the last prices of a silo (not state, #133) |
+| `inbox/*.yaml`                         | yes                         | **1**   | Frontmatter-less YAML: `schema_version` and `commands` |
+| `watchlist.md`                         | yes (generated view)        | 1       | None: generated from the store, nothing reads it       |
+| `screening-universe.md`                | yes                         | 1       | Frontmatter, first ` ```yaml ` block                   |
+| `screening-log.md`                     | yes                         | 1       | The table                                              |
+| `tesis/tesis-<slug>.md`                | yes                         | 1       | Frontmatter                                            |
+| `logs/<YYYY-MM-DD>-<ticker>.md`        | no (written by the engine)  | -       | Frontmatter                                            |
+| `strategies/base.md`                   | no                          | -       | Frontmatter `version` (rules version) and text         |
+| `portfolio-policy.md`, `routines/*.md` | no                          | -       | Text only, passed to the reasoning model               |
 
 Files that are only passed to the model as text are not parsed, so they carry
 no `schema_version`.
@@ -54,6 +54,8 @@ The exceptions to that rule are owner-approved, each in the issue it names:
 - A batch that leaves a lot it opened with an initial stop at or above its entry price is refused, where it was accepted
   before, without a version bump or a migration ([#159](https://github.com/alvaromongon/finance-agent/issues/159),
   2026-11-10).
+- The store dropped its `account_env` field, and `watchlist.md` stopped being read as the starting watchlist, without a
+  version bump or a migration ([#204](https://github.com/alvaromongon/finance-agent/issues/204), 2026-11-30).
 - The inbox and the store are new formats with no earlier version, so they ship without a migration
   ([#124](https://github.com/alvaromongon/finance-agent/issues/124) › _Decisions_).
 
@@ -77,10 +79,9 @@ letter or digit, and no two dots in a row and no leading dot (`A..B`, `..A` and
 `.A` are refused; one of the exceptions to the version rule listed above). A
 ticker outside that pattern (`TC|K`, `M&M.NS`, `A..B`) is never silently
 accepted, and a typo there must never switch off the stop alerts
-([ADR-0015](decisions/0015-open-lots-live-in-the-portfolio.md)). In general, a row or entry whose
-ticker does not parse is skipped with a warning by the tolerant readers (the heartbeat,
-`pending:record`, the Monday briefing, the weekly screening), while some commands, those that must
-not act on a file they cannot fully read, refuse it, naming the file and the row.
+([ADR-0015](decisions/0015-open-lots-live-in-the-portfolio.md)). In a batch or in the store, which must not be acted on
+unless they read whole, such a value is refused, naming the file and what holds it. In the screening universe and the
+screening log, the entry or row is skipped with a warning and the rest is read.
 
 Two cases are the same everywhere:
 
@@ -130,8 +131,8 @@ To change the portfolio, drop a batch of commands in `inbox/` (`docs/input-forma
 | SAP.DE | 20260915-sapde-entry-example | 2026-09-15 | 2     | 2           | 180,00      | 168,00       | —           | sistema | 1.0           | —                |
 ```
 
-The frontmatter has `schema_version` (`2`) and `last_manual_sync`, the latest `synced_at` of the store's silos, and an
-`account_env` line when the store holds one; none is read. The cells are the store's, as [below](#stateportfoliojson)
+The frontmatter has `schema_version` (`2`) and `last_manual_sync`, the latest `synced_at` of the store's silos; neither is
+read. The cells are the store's, as [below](#stateportfoliojson)
 explains, except `Current price` and `P/L`, which show the last prices of [telemetry](#telemetryprices-ccyjson) over the
 positions they were seen against.
 
@@ -214,8 +215,8 @@ one: the batches applied whose files are still in `inbox/`, and the decision-log
 replaced or discarded (`file`, the `sha256` of its text, `how`, the batch that settled it as `by`, and `at`): a file of
 `inbox/rejected/` not listed there still awaits an answer (a store without the field settled none). `closed_escalations` lists the [pending escalations](glossary.md#pending-escalation) a `resolve` command closed (see _A pending escalation is closed by a command_, below); a file of `logs/pending/` not listed there is still open (a store without the field closed none). `starting_silos` (optional, #139) is the `silos` as the store began: what a correction and the repair apply the batches of `inbox/applied/` over (a store without it began empty). The reader is strict: a number that is not plain decimal, an amount in another currency, a
 ticker that does not parse or another `schema_version` is refused, naming the file and the field, instead of read
-partially. A store written earlier may hold an `account_env`: it is kept and not read, because the account's environment
-is the variable `ACCOUNT_ENV` (`real` or `paper`, see [configuration](../README.md#configuration-step-by-step)).
+partially. A store written earlier may hold an `account_env`: it is not read, and the next write drops it, because the account's
+environment is the variable `ACCOUNT_ENV` (`real` or `paper`, see [configuration](../README.md#configuration-step-by-step)).
 
 **`portfolio.md` is generated from the store** ([above](#portfoliomd)). The store starts empty: the first `deposit` of a
 currency creates its silo (see the `deposit` command below) and any other command is refused for having no silo; a flow
@@ -272,24 +273,20 @@ them is a batch.
 
 The [watchlist](glossary.md#watchlist) is engine state too (#140): `watchlist` holds its entries (`ticker`, `currency`, `horizon`,
 `thesis`, and when they have them `asset_class`, `name`, `market`, `thesis_link` and `date`, the day the entry joined) and
-`starting_watchlist` the entries the store began with, from `watchlist.md`: what a correction and the repair replay the `watch` and
+`starting_watchlist` the entries the store began with: what a correction and the repair replay the `watch` and
 `stop_watching` commands over, as `starting_silos` is for the silos. A ticker is on the list once. The two fields come
-together (a store with one and not the other is refused) and are optional in version 1: a store without them is one
-written before the watchlist became state, and the state of the watchlist is then still `watchlist.md`.
+together (a store with one and not the other is refused) and are optional in version 1: a store without them holds an
+empty watchlist.
 
-**`watchlist.md` is generated from the store** like `portfolio.md`: the same ` ```yaml ` block of the format below, with a note that
-it is generated, overwritten at each change, never read as a source. The first `inbox:ingest` that finds a store without a
-watchlist seeds it from `watchlist.md` (no file is an empty list; a file that cannot be read, a ticker that does not parse or
-another `schema_version` stops the whole ingest, naming it; `inbox:check` goes on with an empty list). A ticker written twice
-keeps its first entry, an entry whose `currency` is not EUR or USD is left out, a horizon that is not `short` or `medium` is
-`medium`, and each is warned of. From then on **every reader reads the store**: the heartbeat (from the last readable copy when the store does not
-read, as for the portfolio), the briefing, the screening and `pending:record`. The flows never edit it: the
-screening and the Monday briefing drop their proposals in `inbox/` ([below](#watch-and-stop_watching)), and the watchlist
-comes with the store into every retry of a lost [state write](glossary.md#compare-and-swap), which reads the store
-again, so a retried `inbox:ingest` judges a batch against the watchlist the other run left.
+**`watchlist.md` is generated from the store** ([below](#watchlistmd)). **Every reader reads the store**: the heartbeat
+(from the last readable copy when the store does not read, as for the portfolio), the briefing, the screening and
+`pending:record`. The flows never edit it: the screening and the Monday briefing drop their proposals in `inbox/`
+([below](#watch-and-stop_watching)), and the watchlist comes with the store into every retry of a lost
+[state write](glossary.md#compare-and-swap), which reads the store again, so a retried `inbox:ingest` judges a batch
+against the watchlist the other run left.
 
 A correction (`correct`) and the repair replay the batches in `inbox/applied/` over the silos **and the watchlist** the store began
-with, so `watch` and `stop_watching` commands replay with the rest, and a retired entry of the seeded list stays retired. A
+with, so `watch` and `stop_watching` commands replay with the rest, and a retired entry of the starting list stays retired. A
 correction never changes the watchlist. The repair rebuilds it from `starting_watchlist` and the batches, reports a difference
 with the store's like any other, and **never silently empties it**: when the batches changed the watchlist and neither the
 store nor its last readable copy tells the list it began with, the repair refuses, changing nothing, and says so.
@@ -598,33 +595,22 @@ printed escaped, never as raw control characters. The YAML is read with the fail
 
 ## `watchlist.md`
 
-The [watchlist](glossary.md#watchlist): assets the heartbeat scans for entry setups, in the first ` ```yaml ` block. The file starts
-with the frontmatter (`schema_version: 1`).
-
-**It is the starting point and then a view** (#140, ADR-0018). Until an `inbox:ingest` has seeded the
-[store](#the-watchlist-in-the-store) from it, this file is the state, as before. From then on the engine generates it from the
-store each time the store changes, overwriting what is there, and nothing reads it: the watchlist changes with the `watch` and
-`stop_watching` commands of a batch ([below](#watch-and-stop_watching)). The change ships without a migration and without bumping
-`schema_version`, approved by the owner on 2026-11-26 in
-[#140](https://github.com/alvaromongon/finance-agent/issues/140) (spec
-[#124](https://github.com/alvaromongon/finance-agent/issues/124)); it ships like the rest of the inbox format, as an exception to the rule that an
-incompatible change ships with a migration.
+A view of the [watchlist](glossary.md#watchlist), the assets the heartbeat scans for entry setups, that the engine
+generates from the [store](#the-watchlist-in-the-store) after each change: it is not state and nothing reads it, and a
+note at its top says so. An edit to it is overwritten by the next change: the watchlist changes with the `watch` and
+`stop_watching` commands of a batch ([below](#watch-and-stop_watching)). It has a frontmatter (`schema_version: 1`) and
+one ` ```yaml ` block:
 
 ```yaml
 watchlist:
   - ticker: AMD
-    name: Advanced Micro Devices
-    market: NASDAQ
     currency: USD # EUR | USD
     horizon: medium # short | medium
-    asset_class: equity # equity | commodity | etf (default equity)
+    asset_class: equity # equity | commodity | etf; left out for equity
     thesis: >-
-      One-paragraph thesis.
-    thesis_link: "[[tesis-amd]]" # optional; its `created` date is the watchlist entry date
+      The `note` of the `watch` command.
+    date: 2026-11-27 # the day the entry joined the list
 ```
-
-The generated file has the same fields, less `name` and `market` for an entry made by a `watch` command (which carries neither), with the
-entry's `date`, the day it joined the list, in place of the thesis note's `created`.
 
 ## `screening-universe.md`
 

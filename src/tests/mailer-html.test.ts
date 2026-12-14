@@ -11,7 +11,6 @@ import { tmpdir } from "node:os";
 import nodemailer from "nodemailer";
 import { markdownToEmailHtml, sendAlert, sendEmailSmtp } from "../mailer.js";
 import { renderHeartbeatDigest, type HeartbeatDigest } from "../utils/heartbeat-digest.js";
-import { parsePositions, parseWatchlistBlock } from "../utils/vault-parser.js";
 import { parseTicker as tk } from "../ticker.js";
 
 /** The converted body, without the fixed wrapper and its stylesheet. */
@@ -110,8 +109,6 @@ const digest = (over: Partial<HeartbeatDigest>): HeartbeatDigest => ({
   minAtr: 2,
   breaches: [],
   lotsWarnings: [],
-  tickerWarnings: [],
-  unreadableCells: [],
   noStop: [],
   rejectedBatches: [],
   pendingEscalations: [],
@@ -126,21 +123,10 @@ const digest = (over: Partial<HeartbeatDigest>): HeartbeatDigest => ({
 });
 
 describe("markdownToEmailHtml — real email bodies", () => {
-  it("a digest warning carrying the raw text of a skipped row shows it as text", () => {
-    const tickerWarnings: string[] = [];
-    const onSkip = (message: string): void => void tickerWarnings.push(message);
-    for (const raw of ["<img src=x>", "[link](https://evil.example)"]) {
-      parseWatchlistBlock(`watchlist:\n  - ticker: "${raw}"\n`, onSkip);
-      parsePositions(
-        "## USD — Positions\n\n| Ticker | Volume | Avg price | Current price | P/L | Stop loss |\n" +
-          `|---|---|---|---|---|---|\n| ${raw} | 1 | 2 | 3 | 0 | 1 |\n`,
-        "USD",
-        onSkip,
-      );
-    }
-    assert.equal(tickerWarnings.length, 4, "every row was skipped and reported");
+  it("a digest warning carrying raw markup from the store shows it as text", () => {
+    const lotsWarnings = ["<img src=x>", "[link](https://evil.example)"];
 
-    const { body } = renderHeartbeatDigest(digest({ tickerWarnings }))!;
+    const { body } = renderHeartbeatDigest(digest({ lotsWarnings }))!;
     const html = bodyHtml(body);
 
     assertInert(html);

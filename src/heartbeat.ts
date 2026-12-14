@@ -11,7 +11,7 @@ import type { PortfolioSnapshot, Position, Signal, TriggerKind, WatchlistEntry }
 /**
  * Union of tickers to watch: watchlist ∪ portfolio.positions, deduplicated by
  * ticker (ADR-0007). portfolio.md is the source of truth for which
- * positions to watch for risk, whether or not they have a watchlist.md entry.
+ * positions to watch for risk, whether or not they have a watchlist entry.
  * Stable order: watchlist first (in its order), then positions without a
  * watchlist entry.
  */
