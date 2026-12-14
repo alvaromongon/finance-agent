@@ -8,7 +8,10 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 /** Two runners of the same flow: you install one of them, so they share a schedule on purpose. */
-const ALTERNATIVES = new Set(["heartbeat-eu.yml", "heartbeat-eu-handoff.yml"]);
+const ALTERNATIVES = [
+  new Set(["heartbeat-eu.yml", "heartbeat-eu-handoff.yml"]),
+  new Set(["heartbeat-us.yml", "heartbeat-us-handoff.yml"]),
+];
 const DIR = join(import.meta.dirname, "..", "..", "examples", "workflows");
 
 /** The values a cron field matches, for the forms the examples use: `*`, `n`, `a-b`, and comma lists of them. */
@@ -39,7 +42,7 @@ describe("example workflow schedules", () => {
               const slot = `day ${d} ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
               const other = seen.get(slot);
               assert.ok(
-                other === undefined || other === file || (ALTERNATIVES.has(file) && ALTERNATIVES.has(other)),
+                other === undefined || other === file || ALTERNATIVES.some((pair) => pair.has(file) && pair.has(other)),
                 `${file} and ${other} both fire at ${slot} UTC`,
               );
               seen.set(slot, file);
