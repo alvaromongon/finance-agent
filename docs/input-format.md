@@ -54,6 +54,9 @@ The exceptions to that rule are owner-approved, each in the issue it names:
 - The store dropped its `account_env` field, `watchlist.md` stopped being read as the starting watchlist, and the optional
   `total_cash` of a silo is documented as it was already read, without a version bump or a migration
   ([#204](https://github.com/alvaromongon/finance-agent/issues/204), 2026-11-30).
+- A `deposit` dated after the day of the run is refused, without a `schema_version` bump or a migration: the item was
+  on the list the owner gave the go-ahead to as a whole
+  ([#204](https://github.com/alvaromongon/finance-agent/issues/204), 2026-12-14).
 - The inbox and the store are new formats with no earlier version, so they ship without a migration
   ([#124](https://github.com/alvaromongon/finance-agent/issues/124) › _Decisions_).
 
