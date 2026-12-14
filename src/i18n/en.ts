@@ -147,11 +147,11 @@ export const en = {
     ],
     breachOutroStopWaiting: [`A stop the engine proposed is already waiting there as a \`set_stop\`.`],
     lotsIntro: [
-      `## \`portfolio.md\`: problem with the lots`,
+      `## Problem with the lots`,
       ``,
       `The \`Lots\` table cannot be read, is missing, or does not match \`Positions\` or the decision log. The heartbeat keeps`,
-      `watching your positions (stops, \`Volume\`, \`Avg price\`), but the evaluation and the`,
-      `inbox refuse the file until it is fixed:`,
+      `watching your positions (stops, \`Volume\`, \`Avg price\`), but the evaluation refuses`,
+      `to run until it is fixed:`,
       ``,
     ],
     lotsOutro: [

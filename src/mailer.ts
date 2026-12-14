@@ -2,8 +2,8 @@
 // future: Resend). See routines/execution-analysis.md for the format.
 //
 // Three modes (MAIL_TRANSPORT):
-//   - "none": email switched off; nothing is sent, nothing fails and each message
-//     is written as a Markdown file in logs/emails/.
+//   - "none": email switched off; nothing is sent and each message is written as a
+//     Markdown file in logs/emails/ (a failure to write it is thrown).
 //   - "smtp": direct send (GitHub Actions, local with credentials).
 //   - "outbox": persists the email in logs/outbox/ for the
 //     finance-agent-email-relay workflow to send — required in the Routines

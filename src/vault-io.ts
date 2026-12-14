@@ -617,8 +617,9 @@ function noteArchiveDirUnset(): void {
 /**
  * Lists the archive directory. When that fails, whatever the reason, it gives the cause and warns with it on stderr:
  * the listing itself decides, since a directory can exist and still not be listed. A path that is not absolute is read
- * against the working directory, and warned about. Nothing else changes: the caller carries on with the live log, and
- * no exit code or output file depends on it.
+ * against the working directory, and warned about. The listing changes nothing
+ * else: no exit code or output file depends on it. Reading the files of the directory is up to the caller, and one that
+ * cannot be read still fails it.
  */
 async function listArchive(dir: string, listDir: ListDir): Promise<{ files: string[] } | { cause: string }> {
   const name = `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)}`;

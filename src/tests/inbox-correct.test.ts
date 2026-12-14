@@ -167,7 +167,9 @@ describe("the correct command", () => {
     it("a correction that leaves the cash negative", () =>
       refuses(/more than the available cash/, (ids) => [FIX(ids.deposit, "amount: 500 EUR")]));
     it("a value that does not apply to the record", () =>
-      refuses(/a deposit has only an "amount"/, (ids) => [FIX(ids.deposit, "units: 3")]));
+      refuses(/only the "amount" of a deposit can be corrected: "units" does not apply/, (ids) => [
+        FIX(ids.deposit, "units: 3"),
+      ]));
     it("an amount in another currency", () => refuses(/does not move it/, (ids) => [FIX(ids.entry, "price: 12 USD")]));
     it("a correction that does not change anything", () =>
       refuses(/at least one corrected value/, (ids) => [FIX(ids.entry)]));

@@ -146,6 +146,7 @@ describe("markdownToEmailHtml — real email bodies", () => {
     assertInert(html);
     assert.match(html, /&lt;img src=x&gt;/i);
     assert.doesNotMatch(html, /<a href="https:\/\/evil\.example\/">link<\/a>/);
+    assert.match(html, /link \(<a href="https:\/\/evil\.example\/?">https:\/\/evil\.example\/?<\/a>\)/);
     assert.match(html, /<h2>/);
     assert.match(html, /<li>/);
   });

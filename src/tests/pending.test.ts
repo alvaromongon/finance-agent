@@ -189,6 +189,27 @@ describe("pending.ts", () => {
       }
     });
 
+    it("reads ACCOUNT_ENV only for a BUY: an invalid value does not stop another action", async () => {
+      const before = process.env.ACCOUNT_ENV;
+      process.env.ACCOUNT_ENV = "demo";
+      const log = mock.method(console, "log", () => {});
+      const warn = mock.method(console, "warn", () => {});
+      try {
+        await recordPending(PENDING_FILENAME, {
+          ...validRecommendation(),
+          action: "HOLD",
+          ticket: { direction: "HOLD", currency: "USD" },
+        });
+        assert.equal((await lastDecision()).type, "hold");
+        await assert.rejects(() => recordPending(PENDING_FILENAME, validRecommendation()), /ACCOUNT_ENV="demo"/);
+      } finally {
+        log.mock.restore();
+        warn.mock.restore();
+        if (before === undefined) delete process.env.ACCOUNT_ENV;
+        else process.env.ACCOUNT_ENV = before;
+      }
+    });
+
     it("recordPending with a valid ticket writes the log, sends the alert and leaves the pending file", async () => {
       await writeFile(join(vaultDir, "logs", "pending", PENDING_FILENAME), PENDING_BUYABLE_MD, "utf8");
       const log = mock.method(console, "log", () => {});

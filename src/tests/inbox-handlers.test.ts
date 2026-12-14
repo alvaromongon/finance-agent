@@ -521,6 +521,12 @@ describe("inbox handlers", () => {
       assert.deepEqual([next.USD.cash, next.EUR.cash], [750.5, 1000]);
     });
 
+    it("refuses a date after the day of the run, and takes the day of the run", () => {
+      const at = (date: string) => ({ kind: "deposit" as const, currency: "EUR" as const, amount: eur(100), date });
+      assert.match(reason(stateOf(), at("2026-11-27")), /2026-11-27 is in the future \(today is 2026-11-26\)/);
+      assert.equal(ok(stateOf(), at("2026-11-26")).EUR.cash, 1100);
+    });
+
     it("moves the total cash with the available cash when the portfolio tells it", () => {
       const state = stateOf();
       const withTotal: InboxState = { ...state, EUR: { ...state.EUR, totalCash: eur(1200) } };

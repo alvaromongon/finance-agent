@@ -314,7 +314,7 @@ describe("English heartbeat digest, lots section", () => {
     )!;
 
     assert.match(email.subject, /problem with the lots/);
-    assert.match(email.body, /## `portfolio\.md`: problem with the lots/);
+    assert.match(email.body, /## Problem with the lots/);
     const text = email.body.replace(/\s+/g, " ");
     assert.match(
       text,

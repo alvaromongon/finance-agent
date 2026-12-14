@@ -143,11 +143,11 @@ export const es: Messages = {
     ],
     breachOutroStopWaiting: [`Un stop que el motor haya propuesto ya espera allí como \`set_stop\`.`],
     lotsIntro: [
-      `## \`portfolio.md\`: problema con los lotes`,
+      `## Problema con los lotes`,
       ``,
       `La tabla \`Lots\` no se puede leer, falta, o no concuerda con \`Positions\` o con el registro de decisiones. El`,
-      `heartbeat sigue vigilando tus posiciones (stops, \`Volume\`, \`Avg price\`), pero la evaluación y el`,
-      `inbox rechazan el archivo hasta que se corrija:`,
+      `heartbeat sigue vigilando tus posiciones (stops, \`Volume\`, \`Avg price\`), pero la evaluación no se`,
+      `ejecuta hasta que se corrija:`,
       ``,
     ],
     lotsOutro: [

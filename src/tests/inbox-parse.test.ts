@@ -23,7 +23,10 @@ describe("inbox format", () => {
     assert.deepEqual(issues, []);
     assert.deepEqual(commands[0].command, { kind: "deposit", currency: "EUR", amount: 5, date: "2026-09-01" });
     assert.match(problem("command: deposit\namount: 5 EUR\ndate: 2026-02-30"), /"date" must be a calendar date/);
-    assert.match(problem("command: withdrawal\namount: 5 EUR\ndate: 2026-09-01"), /date/);
+    assert.equal(
+      problem("command: withdrawal\namount: 5 EUR\ndate: 2026-09-01"),
+      'unknown field "date" for a withdrawal',
+    );
   });
 
   it("reads the commands with their amounts, currency and optional fields", () => {

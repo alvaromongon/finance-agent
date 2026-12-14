@@ -187,7 +187,7 @@ describe("onlyNew / digestKeys", () => {
 
     assert.match(email.subject, /problema con los lotes/);
     assert.doesNotMatch(email.subject, /no cuadran/);
-    assert.match(email.body, /## `portfolio\.md`: problema con los lotes/);
+    assert.match(email.body, /## Problema con los lotes/);
     const text = email.body.replace(/\s+/g, " ");
     assert.match(
       text,

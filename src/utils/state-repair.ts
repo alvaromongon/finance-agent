@@ -102,7 +102,7 @@ function disagreements(result: ReplayResult, history: readonly Decision[]): Find
       continue;
     }
     const same = { ...line, id: held.id };
-    // A line with no date of its own (a deposit) took the day it was applied: that day is not told by the batch.
+    // A line whose command gave no date (a deposit without one) took the day it was applied: the batch does not tell that day.
     const undated = new Set(result.undated.has(line.id) ? [held.id] : []);
     for (const { patch } of patchesOf([same], log, undated)) {
       for (const [field, value] of Object.entries(patch)) {

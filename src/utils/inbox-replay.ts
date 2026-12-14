@@ -57,7 +57,7 @@ export function ledgerOrder<T extends { name: string }>(files: readonly T[]): T[
 /**
  * The part of an id that names a record whatever day it carries: `entry-1a2b3c4d` for `20261112-sapde-entry-1a2b3c4d`.
  * The suffix is worked out from the batch and the count of ids it gave, so a replay finds the same record under the id
- * the log holds even when the day in it is the day of the run (a deposit has no date of its own).
+ * the log holds even when the day in it is the day of the run (a deposit that gave no date).
  */
 export const idKey = (id: string): string => id.split("-").slice(-2).join("-");
 
@@ -98,7 +98,7 @@ export interface ReplayResult {
   lines: Decision[];
   /** The command each line comes from, by id. */
   sources: ReadonlyMap<string, LineSource>;
-  /** The lines whose command has no date of its own (a deposit's): their date is the day of the run, not a fact to compare. */
+  /** The lines whose command gave no date (a withdrawal, a deposit or a conversion): their date is the day of the run, not a fact to compare. */
   undated: ReadonlySet<string>;
 }
 
@@ -175,7 +175,9 @@ export function correctedCommand(command: Command, fix: Correct): Command | { re
     const wrongSilo = sameSilo(command.currency);
     if (wrongSilo !== undefined) return wrongSilo;
     const loose = (["ticker", "date", "units", "price", "costs"] as const).find((f) => fix[f] !== undefined);
-    if (loose !== undefined) return { reason: `a ${command.kind} has only an "amount": "${loose}" does not apply` };
+    if (loose !== undefined) {
+      return { reason: `only the "amount" of a ${command.kind} can be corrected: "${loose}" does not apply` };
+    }
     return fix.amount === undefined ? command : { ...command, amount: fix.amount };
   }
   return { reason: `a ${command.kind} cannot be corrected: only a buy, a sale, a deposit or a withdrawal can` };
@@ -336,6 +338,10 @@ export function canonicalIds(lines: readonly Decision[], history: readonly Decis
 /** True for two numbers that are one value: the lines are written by one code, so only float noise may differ. */
 const sameNumber = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
+/** A field of a line as a correction patch holds it: an amount is its plain number. */
+const patchValue = (value: string | number | Money | null | undefined): string | number | null | undefined =>
+  typeof value === "object" && value !== null ? asNumber(value) : value;
+
 /**
  * What the lines of a replay say differently from the lines of the log, by id: the fields of `PATCH_FIELDS` that moved.
  * A line the log does not hold is not compared. A field the replay has not and the log has stays, unless a correction
@@ -377,10 +383,6 @@ export function patchesOf(
  * The names of the rejected batches the applied ones refer to (`replaces:` and `discard`): they were awaiting an answer
  * when the batch was applied, and the replay has no `inbox/rejected/` to tell it so.
  */
-/** A field of a line as a correction patch holds it: an amount is its plain number. */
-const patchValue = (value: string | number | Money | null | undefined): string | number | null | undefined =>
-  typeof value === "object" && value !== null ? asNumber(value) : value;
-
 function awaitingOf(parsed: readonly ParsedBatch[]): Set<string> {
   const names = new Set<string>();
   for (const batch of parsed) {
@@ -451,7 +453,7 @@ function run(
   }
   const taken = new Set<string>();
   for (const silo of silosOf(result.state)) for (const l of silo.lots) taken.add(l.entryId);
-  // The line of a deposit has no date of its own: each batch is given a day of its own, so that two batches with one text
+  // A line whose command gave no date is dated the day of the run: each batch is given a day of its own, so that two batches with one text
   // (a monthly deposit) are not told apart by the number the ids count up with, as the log's, of different days, are not.
   const dayOf = (index: number): string => {
     const day = new Date(`${options.today}T00:00:00Z`);

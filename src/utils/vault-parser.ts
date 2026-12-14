@@ -18,6 +18,7 @@ import {
 } from "../types.js";
 import { missingLotsSection, portfolioWhere } from "./portfolio-where.js";
 import { quoted } from "./printable.js";
+import { skippedWarner } from "./warn-skipped.js";
 import {
   hasSection,
   parsePortfolio,
@@ -203,7 +204,7 @@ export function isBlockedLog(content: string): boolean {
 export { SCREENING_RESULTS, type ScreeningLogRow, type ScreeningResultValue } from "../types.js";
 
 /** What a reader that skips a row it cannot read does with the reason: warns (ADR-0016). */
-const warnSkipped = (message: string): void => console.warn(`[vault-parser] WARNING: ${message}`);
+const warnSkipped = skippedWarner("vault-parser");
 
 /**
  * Parses the screening-log.md table from its raw content.

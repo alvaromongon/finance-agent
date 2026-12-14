@@ -160,7 +160,7 @@ async function showingLastPrices(store: PortfolioStore): Promise<PortfolioStore>
   return { ...store, silos: { ...silo("EUR"), ...silo("USD") } };
 }
 
-/** The store, or `null` while there is none (the state is still `portfolio.md`). A store that does not read is refused. */
+/** The store, or `null` while there is none: no silo has been started. A store that does not read is refused. */
 async function readStore(): Promise<PortfolioStore | null> {
   let text: string;
   try {
@@ -267,9 +267,10 @@ export async function readPortfolio<C extends Currency>(
 }
 
 /** The refusal of a flow that finds no store: no silo has been started. */
-function absentStore(currency: Currency): SiloAbsentError {
+function absentStore(currency?: Currency): SiloAbsentError {
+  const silo = currency === undefined ? "silo" : `${currency} silo`;
   return new SiloAbsentError(
-    `${STORE_WHERE} does not exist: there is no ${currency} silo in the portfolio. Start it with a deposit in the inbox (see docs/input-format.md)`,
+    `${STORE_WHERE} does not exist: there is no ${silo} in the portfolio. Start it with a deposit in the inbox (see docs/input-format.md)`,
   );
 }
 
@@ -279,7 +280,7 @@ function absentStore(currency: Currency): SiloAbsentError {
  */
 export async function readBothPortfolios(): Promise<{ EUR?: PortfolioRead<"EUR">; USD?: PortfolioRead<"USD"> }> {
   const store = await readStore();
-  if (store === null) throw absentStore("EUR");
+  if (store === null) throw absentStore();
   const silo = <C extends Currency>(currency: C): PortfolioRead<C> | undefined =>
     store.silos[currency] === undefined ? undefined : readFromStore(store, currency, true);
   const eur = silo("EUR");
@@ -297,7 +298,7 @@ function warnIfSnapshotStale(currency: Currency, staleness: Staleness): void {
     staleness.asOf === null
       ? `the ${currency} silo has no snapshot of the broker, so it is stale`
       : `the ${currency} silo's latest snapshot is from ${staleness.asOf.slice(0, 10)}, ${Math.floor(staleness.ageDays!)} days ago: it is stale`;
-  console.warn(`[vault-io] WARNING: ${how}. Send a snapshot command (see routines/portfolio-sync.md).`);
+  console.warn(`[portfolio-store] WARNING: ${how}. Send a snapshot command (see routines/portfolio-sync.md).`);
 }
 
 /**
@@ -337,7 +338,7 @@ export async function recordPrices(currency: Currency, prices: ReadonlyMap<Ticke
   } catch (err) {
     // A store that does not read is not the base of a price: the repair is the way back (#139). The heartbeat goes on.
     if (!(err instanceof StoreUnreadableError)) throw err;
-    console.warn(`[vault-io] WARNING: prices not updated: ${err.message}`);
+    warnSkipped(`prices not updated: ${err.message}`);
     return;
   }
   const silo = store?.silos[currency];
@@ -348,7 +349,7 @@ export async function recordPrices(currency: Currency, prices: ReadonlyMap<Ticke
   await writeAtomically(encodeTelemetry({ [currency]: observed }), telemetryPath(currency));
   // The view shows the last prices: generated again, as after any write of the store (the store itself is not touched).
   await rewriteView(store);
-  console.log(`[vault-io] ${telemetryWhere(currency)}: prices updated (${currency})`);
+  console.log(`[portfolio-store] ${telemetryWhere(currency)}: prices updated (${currency})`);
 }
 
 async function writeAtomically(text: string, target = portfolioPath()): Promise<void> {
