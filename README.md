@@ -144,6 +144,7 @@ calls the Anthropic API itself, on a schedule. Copy the callers you need from
 [Configuration](#configuration-step-by-step). Each one is pinned to a release tag and has a
 `commit` job that applies the run's patch and commits only the paths that flow writes. Other
 runners are possible, for example Claude Code routines with `handoff` (below).
+To move between the two, see [Switching modes](docs/routine-runner.md#switching-modes).
 
 | Example                                                                   | Triggers                                                                           | Commits                                                                                                     |
 | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
