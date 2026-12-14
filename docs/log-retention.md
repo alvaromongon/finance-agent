@@ -175,10 +175,14 @@ their CI the evaluation is of the live file until it does.
 
 - unset or empty: `[vault-io] NOTE: DECISIONS_ARCHIVE_DIR is not set ...`, one line per run,
   not per read. If you have never archived, it is expected: ignore it;
-- set but the directory does not exist, is not a directory, or cannot be read:
-  `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR "..." does not exist ...`; the live file is read alone;
+- set but the directory does not exist, is not a directory, or cannot be listed (permissions, a
+  dropped mount): `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR "..." <cause> ...`, where the cause is
+  `does not exist`, `is not a directory` or `cannot be read (<error>)`; the live file is read alone.
+  A `related_id` that is not in the live file is then refused naming `DECISIONS_ARCHIVE_DIR` and the
+  cause;
 - set but not absolute: `[vault-io] WARNING: ... is not an absolute path ...`; it is still read,
-  against the working directory, which is why it is not reliable.
+  against the working directory, which is why it is not reliable. If it cannot be listed there,
+  only the warning above is printed, and it says the path is relative.
 
 ## See also
 

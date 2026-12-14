@@ -7,7 +7,7 @@
 import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 
@@ -15,7 +15,7 @@ describe("readDecisionHistory", () => {
   let root: string;
   let vaultDir: string;
   let archiveDir: string;
-  let readDecisionHistory: (archiveDir?: string) => Promise<Decision[]>;
+  let readDecisionHistory: (typeof import("../vault-io.js"))["readDecisionHistory"];
   let buildDecision: (typeof import("../decisions.js"))["buildDecision"];
 
   before(async () => {
@@ -102,7 +102,7 @@ describe("readDecisionHistory", () => {
       line(deposit("2026-08-03")) + line(deposit("2026-09-14")),
       "utf8",
     );
-    const history = await readDecisionHistory(join(root, "no-existe"));
+    const history = await readDecisionHistory(join(root, "missing"));
     assert.deepEqual(
       history.map((d) => d.date),
       ["2026-08-03", "2026-09-14"],
@@ -169,18 +169,48 @@ describe("readDecisionHistory", () => {
       assert.match(warned()[0], /is not a directory/);
     });
 
+    for (const [code, cause] of [
+      ["ENOENT", /does not exist/],
+      ["ENOTDIR", /is not a directory/],
+      ["EACCES", /cannot be read \(EACCES: simulated\)/],
+      ["EIO", /cannot be read \(EIO: simulated\)/],
+    ] as const) {
+      it(`warns when listing the directory fails with ${code}, naming the path and the cause`, async () => {
+        // The directory exists: only listing it fails, as with a mode or a dropped mount. Injected, because CI
+        // cannot count on file modes.
+        const history = await readDecisionHistory(archiveDir, async () => {
+          throw Object.assign(new Error(`${code}: simulated`), { code });
+        });
+        assert.equal(warned().length, 1);
+        assert.match(warned()[0], /^\[vault-io\] WARNING: DECISIONS_ARCHIVE_DIR /);
+        assert.ok(warned()[0].includes(JSON.stringify(archiveDir)));
+        assert.match(warned()[0], cause);
+        assert.equal(history.length, 1, "the live log is still returned");
+      });
+    }
+
     it("warns when the path is relative, naming the working directory it would be resolved against", async () => {
-      process.env.DECISIONS_ARCHIVE_DIR = "src";
+      process.env.DECISIONS_ARCHIVE_DIR = relative(process.cwd(), archiveDir);
       await readDecisionHistory();
       assert.equal(warned().length, 1);
-      assert.match(warned()[0], /is not an absolute path/);
+      assert.match(warned()[0], /is not an absolute path: it is read against/);
       assert.ok(warned()[0].includes(process.cwd()));
+    });
+
+    it("warns once for a relative path that does not exist, without saying it is read", async () => {
+      process.env.DECISIONS_ARCHIVE_DIR = relative(process.cwd(), join(root, "missing-archive"));
+      await readDecisionHistory();
+      assert.equal(warned().length, 1);
+      assert.match(warned()[0], /does not exist/);
+      assert.match(warned()[0], /relative path/);
+      assert.ok(warned()[0].includes(process.cwd()));
+      assert.doesNotMatch(warned()[0], /it is read against/);
     });
 
     it("warns for an explicit directory argument too, and writes nothing", async () => {
       const live = join(vaultDir, "logs", "decisions.jsonl");
       const before = await readFile(live, "utf8");
-      await readDecisionHistory(join(root, "no-existe"));
+      await readDecisionHistory(join(root, "missing"));
       assert.match(warned()[0], /does not exist/);
       assert.equal(await readFile(live, "utf8"), before);
     });
