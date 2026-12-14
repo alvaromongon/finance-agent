@@ -95,11 +95,12 @@ connected to the routine to push there (the routine settings have no option for 
 reads a session branch: the next heartbeat, the email relay and the Monday briefing all look at
 the default branch.
 
-The paths each flow commits are the same as in the Actions callers, and never state (the store and the views generated
-from it): `logs/` and `inbox/` for escalations (the `resolve` batch is applied by the inbox workflow); the briefing adds
-`telemetry/` (the prices it refreshes) and `tesis/`, and the screening `tesis/` and `screening-log.md`. The briefing and
-the screening drop their watchlist proposals in `inbox/`, which `inbox:ingest` applies
-([why](../README.md#state-writes-never-overlap)).
+The briefing and the screening commit the same paths as their Actions callers, except state (the store and the views
+generated from it), which a routine never commits. Escalations have no Actions caller of their own and commit `logs/`
+and `inbox/` (the `resolve` batch is applied by the inbox workflow). The briefing adds `telemetry/` (the prices it
+refreshes) and `tesis/`, the screening `tesis/` and `screening-log.md`, and both `state/config/` (the engine's copies of
+the [last valid configuration](glossary.md#last-valid-configuration)). The briefing and the screening drop their
+watchlist proposals in `inbox/`, which `inbox:ingest` applies ([why](../README.md#state-writes-never-overlap)).
 
 ## Waking the routine
 
