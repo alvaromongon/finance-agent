@@ -383,7 +383,7 @@ Confidence bounds and per-regime reporting are being added to the evaluator
 | CodeQL (JavaScript/TypeScript, Actions)                           | —                            | ✓, also weekly                                |
 | Docker build, demo in the container, Trivy (CRITICAL/HIGH, fixed) | —                            | ✓                                             |
 | Workflow lint (actionlint, incl. `examples/workflows/`)           | ✓ if installed               | ✓                                             |
-| Dependabot (npm, Actions, 7-day cooldown)                         | —                            | ✓                                             |
+| Dependabot (npm, Actions, 7-day cooldown; patch/minor auto-merge) | —                            | ✓                                             |
 
 The hook is enabled by `npm ci` (`prepare` sets `core.hooksPath`).
 
