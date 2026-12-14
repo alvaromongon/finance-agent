@@ -802,7 +802,7 @@ export function decisionFromRecommendation(
 /**
  * Two-month rule warning (art. 33.5.f LIRPF, ADR-0009 §9): with real money,
  * buying back a security sold at a loss in the previous two months defers that
- * loss. Only with `account_env: real`; `null` if it does not apply.
+ * loss. Only with `ACCOUNT_ENV=real`; `null` if it does not apply.
  */
 export function twoMonthRuleWarning(
   history: readonly Decision[],

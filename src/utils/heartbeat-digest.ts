@@ -48,16 +48,6 @@ export interface HeartbeatDigest {
    */
   lotsWarnings: string[];
   /**
-   * Rows of `Positions` and watchlist entries whose ticker does not parse (ADR-0016): skipped, so the run
-   * keeps watching the rest; reported in every digest while they last (not deduplicated).
-   */
-  tickerWarnings: string[];
-  /**
-   * Cells of `Positions` (P/L) and `Cash` too large to count in cents (#86): read as unreadable (P/L 0, cash
-   * 0 or absent) and named here, in every digest while they last (not deduplicated).
-   */
-  unreadableCells: string[];
-  /**
    * The open positions of the silo with no stop (`positionsWithoutStop`, #132): risk watch cannot protect them.
    * Named in every digest while they last (not deduplicated), until a `set_stop` gives them one.
    */
@@ -160,12 +150,6 @@ export function renderHeartbeatDigest(
   if (d.lotsWarnings.length > 0) {
     sections.push({ label: t.labels.lots, tickers: [], lines: lotsSection(d, m) });
   }
-  if (d.tickerWarnings.length > 0) {
-    sections.push({ label: t.labels.tickers, tickers: [], lines: tickersSection(d, m) });
-  }
-  if (d.unreadableCells.length > 0) {
-    sections.push({ label: t.labels.unreadableCells, tickers: [], lines: unreadableCellsSection(d, m) });
-  }
   if (d.noStop.length > 0) {
     sections.push({
       label: t.labels.noStop,
@@ -252,11 +236,6 @@ function lotsSection(d: HeartbeatDigest, m: Messages): string[] {
   return [...t.lotsIntro, ...d.lotsWarnings.map((w) => `- ${w}`), ...t.lotsOutro];
 }
 
-function unreadableCellsSection(d: HeartbeatDigest, m: Messages): string[] {
-  const t = m.heartbeatDigest;
-  return [...t.unreadableCellsIntro, ...d.unreadableCells.map((w) => `- ${w}`), ...t.unreadableCellsOutro];
-}
-
 function noStopSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {
   const t = m.heartbeatDigest;
   return [...t.noStopIntro, ...d.noStop.map((p) => t.noStopLine(label(p.ticker), p.currency)), ...t.noStopOutro];
@@ -330,11 +309,6 @@ function differencesSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel
     }),
     ...t.differencesOutro,
   ];
-}
-
-function tickersSection(d: HeartbeatDigest, m: Messages): string[] {
-  const t = m.heartbeatDigest;
-  return [...t.tickersIntro, ...d.tickerWarnings.map((w) => `- ${w}`), ...t.tickersOutro];
 }
 
 function tightStopSection(d: HeartbeatDigest, m: Messages, label: CompanyLabel): string[] {

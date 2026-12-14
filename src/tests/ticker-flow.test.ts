@@ -9,7 +9,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entryLines, lotsSection, type HeldLot } from "./fixtures/lots.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -110,7 +110,7 @@ describe("a ticker written in another case is the same ticker", () => {
     await mkdir(path("logs"), { recursive: true });
     await mkdir(path("strategies"), { recursive: true });
     await writeFile(path("strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
-    await writeFile(path("watchlist.md"), WATCHLIST_MD, "utf8");
+    await writeWatchlist(path(), WATCHLIST_MD);
   });
 
   const BUY_TCK = (ticker: string) => `command: buy\nticker: ${ticker}\ndate: 2026-09-14\nunits: 1\nprice: 110 USD`;
@@ -123,7 +123,7 @@ describe("a ticker written in another case is the same ticker", () => {
     const entry = (await vaultIo.readDecisions()).find((d) => d.date === "2026-09-14" && d.type === "entry");
     assert.equal(entry?.ticker, "TCK");
 
-    const portfolio = store.requireReadable(await store.readPortfolio("USD"));
+    const portfolio = (await store.readPortfolio("USD")).portfolio;
     assert.deepEqual(
       portfolio.positions.map((p) => [p.ticker, p.volume]),
       [["TCK", 3]],
@@ -172,7 +172,7 @@ describe("a ticker written in another case is the same ticker", () => {
     await writeState(path(), text);
     await writeFile(path("logs", "decisions.jsonl"), entryLines("USD", [TCK_LOT]), "utf8");
 
-    const portfolio = store.requireReadable(await store.readPortfolio("USD"));
+    const portfolio = (await store.readPortfolio("USD")).portfolio;
     const history = await vaultIo.readDecisionHistory();
 
     assert.equal(portfolio.lots[0].ticker, "TCK");
@@ -187,18 +187,6 @@ describe("a ticker written in another case is the same ticker", () => {
 
     assert.equal(decision.ticker, "TCK");
     assert.equal(await read("logs", "decisions.jsonl"), line);
-  });
-
-  it("a watchlist entry written in lower case reads as its upper-case value", async () => {
-    const [entry] = await vaultIo.readWatchlistSkippingBadTickers("USD");
-    assert.equal(entry.ticker, "TCK");
-  });
-
-  it("a watchlist entry that is not a ticker is skipped with a warning naming the file and the entry", async () => {
-    await writeFile(path("watchlist.md"), WATCHLIST_MD.replace("ticker: tck", 'ticker: "TC|K"'), "utf8");
-    const skipped: string[] = [];
-    assert.deepEqual(await vaultIo.readWatchlistSkippingBadTickers("USD", (m) => skipped.push(m)), []);
-    assert.match(skipped.join("\n"), /watchlist\.md: entry 1: a ticker has letters/);
   });
 
   it("a store with a ticker that does not read is refused by every reader, naming the file and the field", async () => {

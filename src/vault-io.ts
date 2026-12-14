@@ -16,12 +16,10 @@ import { describeConviction } from "./utils/conviction.js";
 import { parseLastLog, type LastLog } from "./utils/cooldown.js";
 import {
   assertSchemaVersion,
-  extractYamlBlock,
   extractFrontmatter,
   isBlockedLog,
   parseScreeningLog,
   SCHEMA_VERSION,
-  parseWatchlistBlock,
 } from "./utils/vault-parser.js";
 import {
   ASSET_CLASSES,
@@ -56,7 +54,6 @@ import type { ScreeningLogRow as ScreeningLogEntry } from "./utils/vault-parser.
 import { readTextFile } from "./utils/fs-text.js";
 import { readWatchlistInStore } from "./portfolio-store.js";
 import { printable } from "./utils/printable.js";
-import { skippedWarner } from "./utils/warn-skipped.js";
 import { checkTicker, tickerFileStem, tickerSlug, type Ticker } from "./ticker.js";
 export type { ScreeningLogEntry };
 
@@ -75,33 +72,9 @@ export async function readRoutinePrompt(
 
 // ─── Watchlist ────────────────────────────────────────────────────────────────
 
-/** What the readers that skip a row they cannot read do with the reason, unless given another sink (ADR-0016). */
-const warnSkipped = skippedWarner("vault-io");
-
-/**
- * The watchlist of the given currency. With the engine's store it is the store's (#140: `watch` and `stop_watching`
- * change it, `watchlist.md` is only its view); while the store holds none it is `watchlist.md`, as before. An entry whose
- * ticker does not parse (of any currency) is skipped and reported to `onSkip` (a warning by default), and the rest keeps
- * working (ADR-0016).
- */
-export async function readWatchlistSkippingBadTickers(
-  currency: Currency,
-  onSkip: (message: string) => void = warnSkipped,
-): Promise<WatchlistEntry[]> {
-  return readWatchlistEntries(currency, onSkip);
-}
-
-async function readWatchlistEntries(currency: Currency, onSkip?: (message: string) => void): Promise<WatchlistEntry[]> {
-  return (await readAllWatchlistEntries(onSkip)).filter((e) => e.currency === currency);
-}
-
-/** The whole watchlist: the store's, or while it holds none the entries of `watchlist.md`. */
-async function readAllWatchlistEntries(onSkip?: (message: string) => void): Promise<WatchlistEntry[]> {
-  const inStore = await readWatchlistInStore();
-  if (inStore !== null) return inStore;
-  const raw = await readTextFile(join(projectDir(), "watchlist.md"));
-  assertSchemaVersion(raw, "watchlist.md");
-  return parseWatchlistBlock(extractYamlBlock(raw), onSkip);
+/** The watchlist of the given currency: the store's (#140: `watch` and `stop_watching` change it). */
+export async function readWatchlist(currency: Currency): Promise<WatchlistEntry[]> {
+  return (await readWatchlistInStore()).filter((e) => e.currency === currency);
 }
 
 // ─── Logs ─────────────────────────────────────────────────────────────────────
@@ -681,13 +654,13 @@ export async function readRulesVersion(): Promise<string> {
 
 // ─── Watchlist — writing ──────────────────────────────────────────────────────
 
-/** Reads all the tickers of the watchlist regardless of currency; an entry that does not parse is skipped with a warning (ADR-0016). */
+/** Reads all the tickers of the watchlist regardless of currency. */
 export async function readAllWatchlistTickers(): Promise<Ticker[]> {
-  return (await readAllWatchlistEntries(warnSkipped)).map((e) => e.ticker);
+  return (await readWatchlistInStore()).map((e) => e.ticker);
 }
 
 /**
- * Date each entry joined the watchlist: the `date` of its `watch` command or, for an entry seeded from `watchlist.md`,
+ * Date each entry joined the watchlist: the `date` of its `watch` command or, for an entry without one,
  * the `created` of its thesis (`thesis_link`). Without either, the entry is left out.
  */
 export async function readWatchlistAddedOn(entries: readonly WatchlistEntry[]): Promise<Map<string, string>> {

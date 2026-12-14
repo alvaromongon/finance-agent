@@ -28,10 +28,8 @@ const STORAGE_LAYER: readonly string[] = [
   "file-io.ts",
   "portfolio-store.ts",
   "utils/vault-parser.ts",
-  "utils/portfolio-codec.ts",
   "utils/portfolio-writer.ts",
   "utils/portfolio-json.ts",
-  "utils/parse.ts",
   "utils/fs-text.ts",
   "inbox-store.ts",
   "configuration.ts",
@@ -52,7 +50,7 @@ export function opensPortfolioFile(source: string): boolean {
 
 /** What a module imports to read or write a file (`node:fs`) or to parse a stored value (the storage layer's parsers). */
 const FILE_MODULES = new Set(["node:fs", "node:fs/promises", "fs", "fs/promises"]);
-const PARSER_MODULES = ["parse", "vault-parser", "portfolio-codec", "portfolio-writer", "fs-text"];
+const PARSER_MODULES = ["vault-parser", "portfolio-writer", "fs-text"];
 
 /**
  * Modules outside the storage layer that still do it, and the slice of the milestone that removes each. Empty since #143:
@@ -120,7 +118,7 @@ describe("the state boundary: only the storage layer reads or writes state or pa
     // `portfolio-store.ts` is the only door to portfolio.md; its text-level parts are not exported.
     const store = readFileSync(join(SRC, "portfolio-store.ts"), "utf8");
     assert.doesNotMatch(store, /export (async )?function (readPortfolioText|writePortfolioText|parsePortfolioText)/);
-    const TEXT_API = ["portfolio-writer", "portfolio-codec"];
+    const TEXT_API = ["portfolio-writer"];
     for (const file of sources(SRC).filter((f) => !STORAGE_LAYER.includes(f))) {
       const source = readFileSync(join(SRC, file), "utf8");
       assert.deepEqual(
@@ -128,11 +126,7 @@ describe("the state boundary: only the storage layer reads or writes state or pa
         [],
         `${file} imports the portfolio's text API`,
       );
-      assert.doesNotMatch(
-        source,
-        /\b(applyLotChange|applyPrices|parseLotRows|parsePositions|parsePortfolioText)\b/,
-        file,
-      );
+      assert.doesNotMatch(source, /\b(applyLotChange|applyPrices|parsePortfolioText)\b/, file);
     }
   });
 
@@ -159,20 +153,20 @@ describe("the state boundary: only the storage layer reads or writes state or pa
 
     it("flags a file system import and an import of a storage parser, value or re-export, in one line or several", () => {
       assert.equal(stateOffences(`import { readFile } from "node:fs/promises";`).length, 1);
-      assert.equal(stateOffences(`import { parseMarkdownNumber } from "./utils/parse.js";`).length, 1);
+      assert.equal(stateOffences(`import { numberFormat } from "./utils/portfolio-writer.js";`).length, 1);
       assert.equal(stateOffences(`import {\n  a,\n  b,\n} from "../utils/vault-parser.js";`).length, 1);
-      assert.equal(stateOffences(`export { x } from "./portfolio-codec.js";`).length, 1);
+      assert.equal(stateOffences(`export { x } from "./portfolio-writer.js";`).length, 1);
       assert.equal(stateOffences(`const fs = await import("node:fs");`).length, 1);
       assert.equal(stateOffences(`import "node:fs";`).length, 1);
       assert.equal(stateOffences(`const fs = require("node:fs/promises");`).length, 1);
-      assert.equal(stateOffences(`export * from "./portfolio-codec.js";`).length, 1);
+      assert.equal(stateOffences(`export * from "./portfolio-writer.js";`).length, 1);
     });
 
     it("does not flag a type-only import, a comment, a module that only has a similar name or other modules", () => {
       assert.deepEqual(stateOffences(`import type { Row } from "./vault-parser.js";`), []);
       assert.deepEqual(stateOffences(`// import { readFile } from "node:fs/promises";`), []);
-      assert.deepEqual(stateOffences(`/* import { x } from "./parse.js"; */`), []);
-      assert.deepEqual(stateOffences(`import { x } from "./reparse.js";`), []);
+      assert.deepEqual(stateOffences(`/* import { x } from "./vault-parser.js"; */`), []);
+      assert.deepEqual(stateOffences(`import { x } from "./not-vault-parser.js";`), []);
       assert.deepEqual(stateOffences(`import { join } from "node:path";\nimport { money } from "../money.js";`), []);
     });
   });

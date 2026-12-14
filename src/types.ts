@@ -38,18 +38,18 @@ export interface EngineConviction {
 
 /**
  * Watchlist entry. With the engine's store it is what a `watch` command made (`thesis` is its note, `date` the day it
- * joined the list); an entry seeded from the old `watchlist.md` also has what that file carried.
+ * joined the list); an entry of an older store may also hold a name, a market and a thesis link.
  */
 export interface WatchlistEntry {
   ticker: Ticker;
-  /** The asset's name, as `watchlist.md` or the screening gave it; a `watch` command carries none. */
+  /** The asset's name; a `watch` command carries none. */
   name?: string;
   market?: string;
   currency: Currency;
   horizon: Horizon;
   thesis: string;
   thesis_link?: string;
-  /** The day it joined the watchlist, YYYY-MM-DD (the `date` of its `watch` command); absent in an entry seeded from `watchlist.md`. */
+  /** The day it joined the watchlist, YYYY-MM-DD (the `date` of its `watch` command); absent in an entry of an older store. */
   date?: string;
   // Optional for compatibility with existing entries without this field;
   // consumers (weight breakdown, screening) use `?? "equity"`.
@@ -59,8 +59,6 @@ export interface WatchlistEntry {
 /** Open position synced by hand from the broker. Its money is in its silo's currency (`C`, ADR-0017). */
 export interface Position<C extends Currency = Currency> {
   ticker: Ticker;
-  /** The `Ticker` cell as the owner wrote it, when that differs from `ticker` (`tck` for `TCK`); absent otherwise. */
-  written?: string;
   currency: C;
   volume: number;
   avgPrice: number;
@@ -96,18 +94,6 @@ export interface Lot<C extends Currency = Currency> {
 }
 
 /**
- * A row of `Lots` the reader skipped because it does not read as a lot. `ticker` and `entryId` are what
- * the row still says (absent when its cell is empty or does not read), so the lots check can leave out
- * the messages that follow from the row instead of repeating them.
- */
-export interface SkippedLotRow {
-  /** `Lots row 2 (TCK, id): Units "6x" is not a number; the row is skipped`, without the file prefix. */
-  message: string;
-  ticker?: Ticker;
-  entryId?: string;
-}
-
-/**
  * One difference between the broker's snapshot of a silo and the engine's state (#138): the cash, or the units of
  * a ticker. `broker` and `engine` are what each side holds (a ticker one side does not hold has 0 units); the size
  * of the difference is `broker - engine`, positive when the broker holds more.
@@ -138,15 +124,13 @@ export interface PortfolioSnapshot<C extends Currency = Currency> {
   cash: Money<C>;
   /**
    * "Total cash", including what pending orders hold: the cash that counts
-   * towards the silo value (ADR-0009 §3). Absent if portfolio.md does not tell
+   * towards the silo value (ADR-0009 §3). Absent if the store does not tell
    * it apart from the available balance.
    */
   totalCash?: Money<C>;
   positions: Position<C>[];
   /** Open lots of the silo; `Volume` of each position is the sum of its lots' units. */
   lots: Lot<C>[];
-  /** The rows of `Lots` the reader skipped because they do not read as a lot; absent if none. */
-  skippedLotRows?: SkippedLotRow[];
   syncedAt: string; // ISO timestamp
   /** The latest `snapshot` command of the silo (#138); absent while none was ever recorded: the silo is stale. */
   reconciled?: Reconciliation<C>;
@@ -232,8 +216,8 @@ export interface Signal {
   currency: Currency;
   triggers: TriggerKind[];
   price: number;
-  // Absent when the signal comes from a position in portfolio.md without an
-  // entry in watchlist.md — risk monitoring no longer depends on
+  // Absent when the signal comes from a position of the portfolio without an
+  // entry on the watchlist — risk monitoring no longer depends on
   // a watchlist entry existing.
   entry?: WatchlistEntry;
   position?: Position;

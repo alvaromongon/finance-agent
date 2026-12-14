@@ -9,51 +9,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { normalizeEol } from "../utils/eol.js";
-import {
-  extractYamlBlock,
-  extractFrontmatter,
-  sectionBody,
-  parseCash,
-  parsePositions,
-  parseLots,
-  parseTableRows,
-} from "../utils/vault-parser.js";
+import { extractYamlBlock, extractFrontmatter, parseTableRows } from "../utils/vault-parser.js";
 import { extractRetireList, extractPlanSummary } from "../utils/briefing-report.js";
 
 const PORTFOLIO_LF = `---
 schema_version: 2
 last_manual_sync: 2026-09-12T12:05:00Z
 ---
-
-## EUR — Cash
-
-| Item | Value |
-|---|---|
-| Available cash | 28,11 € |
-
-## EUR — Positions
-
-| Ticker | Volume | Avg price | Current price | P/L | Stop loss |
-|---|---|---|---|---|---|
-| — | — | — | — | — | — |
-
-## USD — Cash
-
-| Item | Value |
-|---|---|
-| Available cash | $545.61 |
-
-## USD — Positions
-
-| Ticker | Volume | Avg price | Current price | P/L | Stop loss |
-|---|---|---|---|---|---|
-| HAL | 10 | 37.00 | 35,80 | -12,00 | 34.00 |
-
-## USD — Lots
-
-| Ticker | Entry id | Date | Units | Entry units | Entry price | Initial stop | Entry costs | Origin | Rules version | Rules violations |
-|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| HAL | 20260901-hal-entry-x | 2026-09-01 | 10 | 10 | 37.00 | 34.00 | — | sistema | 1.0 | — |
 `;
 
 const WATCHLIST_LF = `---
@@ -106,40 +68,12 @@ describe("vault parsers with CRLF", () => {
     assert.equal(fm?.last_manual_sync instanceof Date, true);
   });
 
-  it("sectionBody bounds the currency section", () => {
-    const body = sectionBody(crlf(PORTFOLIO_LF), "USD", "Positions");
-    assert.match(body, /HAL/);
-    assert.doesNotMatch(body, /Available cash/);
-  });
-
   it("parseTableRows splits the cells without dragging the \\r", () => {
     const rows = parseTableRows(crlf("| A | B |\n|---|---|\n| 1 | 2 |\n"));
     assert.deepEqual(rows, [
       ["A", "B"],
       ["1", "2"],
     ]);
-  });
-
-  it("parseCash reads each currency's balance", () => {
-    assert.equal(parseCash(crlf(PORTFOLIO_LF), "EUR"), 28.11);
-    assert.equal(parseCash(crlf(PORTFOLIO_LF), "USD"), 545.61);
-  });
-
-  it("parsePositions reads the positions and skips the placeholder", () => {
-    assert.deepEqual(parsePositions(crlf(PORTFOLIO_LF), "EUR"), []);
-    const [hal] = parsePositions(crlf(PORTFOLIO_LF), "USD");
-    assert.equal(hal.ticker, "HAL");
-    assert.equal(hal.volume, 10);
-    assert.equal(hal.avgPrice, 37);
-    assert.equal(hal.stopLoss, 34);
-  });
-
-  it("parseLots reads the lots, with `:---:` separator rows", () => {
-    assert.throws(() => parseLots(crlf(PORTFOLIO_LF), "EUR"), /missing section "## EUR — Lots"/);
-    const [lot] = parseLots(crlf(PORTFOLIO_LF), "USD");
-    assert.equal(lot.entryId, "20260901-hal-entry-x");
-    assert.equal(lot.units, 10);
-    assert.equal(lot.initialStop, 34);
   });
 
   it("extractRetireList reads the removal list", () => {

@@ -30,14 +30,12 @@ parentheses so a code comment that cites it can be found here.
      fails at once (an alert that does not go out is worse than a run that does not run).
   2. Read the portfolio (the [store](glossary.md#store), `state/portfolio.json`: it reads whole, or the run goes on over its last
      readable copy, 2a; with no store, or no silo of its currency, the run stops and says to start it with a `deposit` in the inbox)
-     and the [watchlist](glossary.md#watchlist) (the store's; until it holds one, `watchlist.md`). The [tickers](glossary.md#ticker) watched are the union of open positions and
+     and the [watchlist](glossary.md#watchlist), both of the store. The [tickers](glossary.md#ticker) watched are the union of open positions and
      watchlist candidates, so a position is watched for risk even without a watchlist entry.
-     With nothing to watch the run ends. The store reads whole, so there is no row, table or cell to skip in it; a watchlist
-     entry whose ticker does not parse (`M&M.NS`, a typo) is skipped, the other positions are still priced and their stops
-     detected, and the digest carries a warning naming the entry in every run while it lasts. `pending:record`, the Monday
-     briefing and the weekly screening skip such an entry or screening-log row with a warning and carry on, each also
-     logging the warning through `warnSkipped`; only `decisions:evaluate` refuses a `Volume` that is not the sum
-     of its lots (see [Lots](input-format.md#lots)).
+     With nothing to watch the run ends. The store reads whole, so there is nothing to skip in it. The weekly screening skips
+     a screening-universe entry or a screening-log row whose [ticker](glossary.md#ticker) does not parse, with a warning, and
+     carries on. Only `decisions:evaluate` refuses a `Volume` that is not the sum of its lots (see
+     [Lots](input-format.md#lots)).
      2a. A state file that does not read never stops risk watch (ADR-0015, #139): when `state/portfolio.json` is not valid
      (bad JSON, a field the engine does not accept, another version), the run goes on over `state/portfolio.last-readable.json`, the
      last state that read (a copy written with every write of the store), so the stops it holds are still checked. A console warning
@@ -119,9 +117,9 @@ parentheses so a code comment that cites it can be found here.
       A proposal already waiting in `inbox/` (the same ticker, currency and price, from any file) is not dropped twice,
       and an `inbox/` that cannot be written to (a symbolic link) is said in the log and stops nothing. The stop
       check of step 4 reads the last applied state and never waits for that batch.
-  12. Send the digest (crossed stops, positions without a stop, a configuration file that does not validate, a problem with the lots, a ticker that cannot be read, a stale silo, the differences of the latest snapshot, tight stops, armed setups, escalations) with only what is new
-      since the last send today (crossed stops, the differences of a snapshot, configuration problems and the lots and ticker warnings are always included), and mark it as sent only if the email went out.
-- **Reads / writes**: reads the portfolio (the store), the watchlist (the store, else `watchlist.md`), `logs/decisions.jsonl`, the rules
+  12. Send the digest (crossed stops, positions without a stop, a configuration file that does not validate, a problem with the lots, a stale silo, the differences of the latest snapshot, tight stops, armed setups, escalations) with only what is new
+      since the last send today (crossed stops, the differences of a snapshot, configuration problems and the lots warnings are always included), and mark it as sent only if the email went out.
+- **Reads / writes**: reads the portfolio (the store), the watchlist (the store), `logs/decisions.jsonl`, the rules
   `version` in `strategies/base.md`, `routines/execution-analysis.md` and the last log of each ticker. Writes the last prices (`telemetry/prices-<ccy>.json`, and the view `portfolio.md` generated with them, never the store), `state/config/`, the batch of stop proposals in `inbox/` (a new file; it never edits one),
   `logs/decisions.jsonl`, `logs/<date>-<ticker>.md`, `logs/pending/`, `logs/heartbeat-sent-<ccy>.json`
   and email ([delivery](#email-delivery)). Market data comes from Yahoo Finance. Its workflow commits `inbox/` and `telemetry/` with the other paths it writes, never the store.
@@ -218,7 +216,7 @@ them. It needs one history request per position with a stop; without ATR the pos
   1. Refuse an id that is not open: it does not exist, a `resolve` command closed it, or a batch in `inbox/` is about to
      (recording again would record the decision twice).
   2. Validate the answer's shape.
-  3. Rebuild the signal from the pending file and the current watchlist (the store's, else `watchlist.md`) and portfolio (the store).
+  3. Rebuild the signal from the pending file and the current watchlist and portfolio (the store).
      The detection snapshot keeps only strength, benchmark, setup, conviction and price; the entry,
      position, cash and silo value are read at record time, so a late answer sizes on the
      current state. A ticker in neither file is stale and cannot be recorded.
@@ -303,7 +301,7 @@ value, a position is capped at 25 %, and a buy needs a reward:risk of at least 2
      in `inbox/<date>-monday-briefing-stops.yaml` (not written into the state; a proposal already waiting there is not
      dropped twice; a failure to write is said and stops nothing), and emails the summary. The watchlist is engine state: the
      briefing edits neither it nor the store, and [`inbox:ingest`](#apply-the-inbox) applies the batches.
-- **Reads / writes**: reads the portfolio (the store), the watchlist (the store, else `watchlist.md`), `portfolio-policy.md`,
+- **Reads / writes**: reads the portfolio and the watchlist (the store), `portfolio-policy.md`,
   `routines/monday-briefing.md`, `strategies/base.md`, `logs/decisions-evaluation.md`, thesis notes and recent logs; writes the last prices (telemetry and the generated view, never the store),
   `tesis/`, `state/config/`, `logs/decisions.jsonl`, the briefing log, `inbox/` (the `stop_watching` batch and the batch of stop proposals) and email. Its workflow commits `inbox/` and `telemetry/` with the other paths it writes, never the store.
 - **When it fails**: an incomplete or truncated report is rejected and nothing is written or sent.
@@ -335,7 +333,7 @@ value, a position is capped at 25 %, and a buy needs a reward:risk of at least 2
   3. `summarize` sends one aggregated email from `results.jsonl` and deletes it. Unresolved
      candidates are listed and kept. If the email did not go out, `results.jsonl` is kept for the
      relay.
-- **Reads / writes**: reads `screening-universe.md`, `routines/weekly-screening.md`, `strategies/base.md`, the watchlist (the store, else `watchlist.md`), both portfolios, the screening
+- **Reads / writes**: reads `screening-universe.md`, `routines/weekly-screening.md`, `strategies/base.md`, the watchlist (the store), both portfolios, the screening
   log; writes `screening-log.md`, `state/config/`, `tesis/`, `inbox/` (its `watch` and `stop_watching` batches), `logs/decisions.jsonl`,
   `logs/pending-screening/` and email.
 - **State**: it never writes the [store](glossary.md#store), `portfolio.md` or `watchlist.md`: the watchlist is engine state, and
@@ -475,9 +473,8 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      names the errors; with none (and no valid file) nothing is applied (the lots carry the version): the run fails with every error.
      A valid file is saved to `state/config/` together with the state, in the same commit, by a run that applies something. When a batch
      buys, read also what the rules of an entry judge it with: the ATR of each ticker bought (a failure to get it only
-     leaves the stop distance unjudged). The watchlist is part of the state read here: a store that holds none is
-     seeded from `watchlist.md` for the run (a `watchlist.md` that cannot be read fails the run; none is an empty list),
-     and it is written with the store at the end. A rejected folder that cannot be read, or a file in it that is a link or hidden, is
+     leaves the stop distance unjudged). The watchlist is part of the state read here and is written
+     with the store at the end. A rejected folder that cannot be read, or a file in it that is a link or hidden, is
      said in the output and stops nothing.
   3. Run the files in name order with the [same code as the check](#check-the-inbox) (`runFiles`): each command checked
      by its handler against the state the ones before it produce, a refused batch contributing nothing. The handlers
@@ -554,7 +551,7 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 - **Steps**:
   1. Read the store if it reads (a store that does not read is an input, not an error), the decision history and every batch of
      `inbox/applied/` (plus a batch applied and not yet moved), in order.
-  2. Apply the batches' commands again over the silos and the watchlist as the store began (`starting_silos`, empty ones if it began empty, and `starting_watchlist` from `watchlist.md`), the [corrections](glossary.md#correction) included, through the runner of the inbox. The `watch` and `stop_watching` commands replay with the rest; a store that never held the watchlist keeps none, and when the batches changed it but nothing tells the list the store began with, the repair refuses.
+  2. Apply the batches' commands again over the silos and the watchlist as the store began (`starting_silos`, empty ones if it began empty, and `starting_watchlist`), the [corrections](glossary.md#correction) included, through the runner of the inbox. The `watch` and `stop_watching` commands replay with the rest; when the batches changed the watchlist but nothing tells the list the store began with, the repair refuses.
   3. Check the result against the decision log: every line the batches write must be in the log with the same figures, and every
      inbox line of the log must be one the batches write. A batch that does not replay is a disagreement too.
   4. Disagreement: **refuse, change nothing** and print each difference with the batch, command and line. Agreement: write

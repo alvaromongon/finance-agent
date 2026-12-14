@@ -15,7 +15,7 @@ import type { HistoricalBar } from "../providers/types.js";
 import { extend, uptrend } from "./fixtures/setup-bars.js";
 import { lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
-import { holdWatchlistInStore, writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const UNIVERSE_MD = `---
 schema_version: 1
@@ -63,7 +63,7 @@ watchlist:
     name: Microsoft
     market: NASDAQ
     currency: USD
-    horizon: long
+    horizon: medium
     thesis: "Ya en watchlist — el screening debe excluirlo."
 \`\`\`
 `;
@@ -197,6 +197,8 @@ function expectedNextReview(): string {
 describe("weekly-screening prepare/resolve/summarize", () => {
   const today = new Date().toISOString().slice(0, 10);
   let vaultDir: string;
+  /** `watchlist.md` as it is before each run. */
+  let watchlistView: string;
   let runPrepare: (provider?: typeof fakeProvider, headlinesFetcher?: typeof fakeHeadlines) => Promise<string[]>;
   const runtimeProvider = { current: fakeProvider };
   let resolveScreeningCandidate: (filename: string, input: unknown) => Promise<void>;
@@ -233,8 +235,9 @@ describe("weekly-screening prepare/resolve/summarize", () => {
     await mkdir(join(vaultDir, "routines"), { recursive: true });
     await mkdir(join(vaultDir, "tesis"), { recursive: true });
     await writeFile(join(vaultDir, "screening-universe.md"), UNIVERSE_MD, "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeState(vaultDir, PORTFOLIO_MD);
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
+    watchlistView = await readFile(join(vaultDir, "watchlist.md"), "utf8");
     await writeFile(join(vaultDir, "screening-log.md"), SCREENING_LOG_MD, "utf8");
     await writeFile(join(vaultDir, "routines", "weekly-screening.md"), SYSTEM_PROMPT_MD, "utf8");
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
@@ -384,7 +387,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       await prepare();
 
       // The watchlist is the engine's state (#140): the screening proposes, `inbox:ingest` applies.
-      assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), WATCHLIST_MD);
+      assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), watchlistView);
       const proposed = await readFile(join(vaultDir, "inbox", `${today}-screening-exits.yaml`), "utf8");
       assert.match(proposed, /command: stop_watching\n\s+ticker: MSFT\n\s+reason: \S/);
       const thesis = await readFile(join(vaultDir, "tesis", "tesis-msft.md"), "utf8");
@@ -412,7 +415,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         ...fakeProvider,
         getHistorical: async (ticker: string) => (ticker === "MSFT" ? falling : fakeProvider.getHistorical(ticker)),
       };
-      await holdWatchlistInStore();
+      await writeFile(join(vaultDir, "portfolio.md"), "the view before the run\n", "utf8");
       const state = ["state/portfolio.json", "state/portfolio.last-readable.json", "watchlist.md", "portfolio.md"];
       const read = () => Promise.all(state.map((file) => readFile(join(vaultDir, file), "utf8")));
       const before = await read();
@@ -467,7 +470,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       assert.match(screeningLog, /\| NVDA \| NVIDIA \| S&P 500 \| .+ \| interesting \| .+ \| — \|/);
 
       // NVDA is proposed for the watchlist as a `watch` command in inbox/ (the watchlist is the engine's state, #140).
-      assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), WATCHLIST_MD);
+      assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), watchlistView);
       const proposed = await readFile(join(vaultDir, "inbox", `${today}-screening-watch-nvda.yaml`), "utf8");
       assert.match(
         proposed,

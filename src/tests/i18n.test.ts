@@ -186,8 +186,6 @@ describe("English renders", () => {
       currency: "USD",
       minAtr: 2,
       lotsWarnings: [],
-      tickerWarnings: [],
-      unreadableCells: [],
       noStop: [],
       rejectedBatches: [],
       pendingEscalations: [],
@@ -241,8 +239,6 @@ describe("English heartbeat digest, the silo and the broker (#138)", () => {
     currency: "EUR",
     minAtr: 2,
     lotsWarnings: [],
-    tickerWarnings: [],
-    unreadableCells: [],
     noStop: [],
     rejectedBatches: [],
     pendingEscalations: [],
@@ -296,8 +292,6 @@ describe("English heartbeat digest, lots section", () => {
         currency: "USD",
         minAtr: 2,
         lotsWarnings: ["portfolio.md (USD): Lots row 1 skipped"],
-        tickerWarnings: [],
-        unreadableCells: [],
         noStop: [],
         rejectedBatches: [],
         pendingEscalations: [],
@@ -316,10 +310,7 @@ describe("English heartbeat digest, lots section", () => {
     assert.match(email.subject, /problem with the lots/);
     assert.match(email.body, /## `portfolio\.md`: problem with the lots/);
     const text = email.body.replace(/\s+/g, " ");
-    assert.match(
-      text,
-      /The `Lots` table cannot be read, is missing, or does not match `Positions` or the decision log\. The heartbeat keeps/,
-    );
+    assert.match(text, /The lots do not match `Positions` or the decision log\. The heartbeat keeps/);
     assert.match(
       text,
       /Correct the lots with a batch in `inbox\/` \(a `correct` or a `split` command; `docs\/input-format\.md`\)\. Only while there is no `state\/portfolio\.json` is `Lots` fixed by hand: each `Volume` must be the sum of the `Units` of its lots and every `Entry id` must be an entry of the log/,

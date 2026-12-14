@@ -5,7 +5,7 @@
 // fixtures provider makes it work offline on examples/brain.
 import { createMarketDataProvider } from "./providers/factory.js";
 import { readDecisionHistoryAndSkipped, readRulesVersion } from "./vault-io.js";
-import { readPortfolio, requireReadable } from "./portfolio-store.js";
+import { readPortfolio } from "./portfolio-store.js";
 import { closeOnOrBefore, historyRangeCovering, loadClosedBars } from "./utils/forward-returns.js";
 import { boardWarnings } from "./utils/decisions-evaluation-render.js";
 import { assertLotsMatch } from "./utils/lots-check.js";
@@ -25,8 +25,8 @@ export async function loadEvaluationReport(tag: string, now = new Date()): Promi
 
   const [{ decisions, skipped }, eur, usd, rulesVersion] = await Promise.all([
     readDecisionHistoryAndSkipped(),
-    readPortfolio("EUR").then(requireReadable),
-    readPortfolio("USD").then(requireReadable),
+    readPortfolio("EUR").then((read) => read.portfolio),
+    readPortfolio("USD").then((read) => read.portfolio),
     readRulesVersion(),
   ]);
   const portfolios = { EUR: eur, USD: usd };
