@@ -619,10 +619,10 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
   - `outbox`: write the message as a JSON file in `logs/outbox/`. The email relay workflow later
     runs `outbox:send` in `smtp` mode, sends each file and deletes it only after it was delivered.
     A malformed file or a failed send is kept and does not stop the rest.
-  - `none`: email is switched off; nothing is sent and the call counts as handled.
-    ([#33](https://github.com/alvaromongon/finance-agent/issues/33) will write the message to
-    `logs/` instead of dropping it.)
-- **Reads / writes**: `logs/outbox/`; SMTP settings from the environment.
+  - `none`: email is switched off; nothing is sent, the message is written as a Markdown file in
+    `logs/emails/` (see [Log retention](log-retention.md#report-files-written-when-email-is-off))
+    and the call counts as handled.
+- **Reads / writes**: `logs/outbox/`, `logs/emails/`; SMTP settings from the environment.
 - **When it fails**: with `MAIL_REQUIRE_DELIVERY=true` and no SMTP configured, every entry point
   that can send fails at startup, before any work. A send that fails afterwards turns the run red.
 - **Why**: [ADR-0005](decisions/0005-email-outbox-and-relay.md).

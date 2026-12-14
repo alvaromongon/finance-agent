@@ -2,7 +2,8 @@
 // future: Resend). See routines/execution-analysis.md for the format.
 //
 // Three modes (MAIL_TRANSPORT):
-//   - "none": email switched off; nothing is sent and nothing fails.
+//   - "none": email switched off; nothing is sent, nothing fails and each message
+//     is written as a Markdown file in logs/emails/.
 //   - "smtp": direct send (GitHub Actions, local with credentials).
 //   - "outbox": persists the email in logs/outbox/ for the
 //     finance-agent-email-relay workflow to send — required in the Routines
@@ -12,7 +13,7 @@ import nodemailer from "nodemailer";
 import { marked } from "marked";
 import { config } from "./config.js";
 import { messages, type Messages } from "./i18n/index.js";
-import { writeOutboxMessage } from "./vault-io.js";
+import { writeEmailReport, writeOutboxMessage } from "./vault-io.js";
 import { describeTicket } from "./utils/sizing.js";
 import { describeConviction } from "./utils/conviction.js";
 import type { EngineConviction, EngineTicket, Recommendation } from "./types.js";
@@ -100,7 +101,7 @@ export function assertMailConfigured(): void {
 
 /**
  * Delivers according to MAIL_TRANSPORT. Returns true if the email went out
- * (smtp), was persisted in logs/outbox/ (outbox) or is switched off (none); false only in smtp mode
+ * (smtp), was persisted in logs/outbox/ (outbox) or, with email off (none), in logs/emails/; false only in smtp mode
  * without credentials ("logs only" mode: the body is dumped to the log).
  * Whoever depends on the email not being lost (e.g. summarizeScreening before
  * deleting results.jsonl) must check the boolean.
@@ -118,7 +119,8 @@ async function deliver(subject: string, body: string, source: string): Promise<b
     // MAIL_REQUIRE_DELIVERY=true). Reported as handled so that whoever waits
     // for the email before cleaning up (screening results, heartbeat digest
     // markers) does not keep state for an email that will never go out.
-    console.log(`[mailer] Email disabled (MAIL_TRANSPORT=none) — not sent: ${subject}`);
+    const path = await writeEmailReport({ subject, body, source });
+    console.log(`[mailer] Email disabled (MAIL_TRANSPORT=none) — not sent, written to ${path}`);
     return true;
   }
   if (transport === "outbox") {

@@ -117,6 +117,8 @@ describe("outbox", () => {
       assert.equal(msg.body, "Cuerpo **Markdown**");
       assert.equal(msg.source, "summary");
       assert.match(msg.created, /^\d{4}-\d{2}-\d{2}T/);
+      // The report files are only for email off.
+      assert.deepEqual(await readdir(join(vaultDir, "logs")), ["outbox"]);
     });
 
     it("sendAlert with BUY queues; with HOLD returns false and writes nothing", async () => {

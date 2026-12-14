@@ -24,23 +24,21 @@ repository holds none of them between runs. A file that lingers is work not done
 | `logs/decisions.jsonl`                                               | The [decision log](glossary.md#decision-log)                                                                                                                                | Everything: recording, the two-month rule, attribution, the heartbeat, the Monday briefing, the evaluation |
 | `logs/<date>-<ticker>.md`                                            | One Markdown log per analysed signal                                                                                                                                        | The re-analysis cooldown (latest of the ticker); the Monday briefing (last 30 days)                        |
 | `logs/<date>-monday-briefing.md`                                     | Weekly report                                                                                                                                                               | Nobody; the decision log holds its decisions                                                               |
-| Report files of the emails not sent (see below)                      | With email off, each message as a Markdown file                                                                                                                             | The Monday briefing, if the name starts with a date (last 30 days); otherwise nobody: you read them        |
+| `logs/emails/<timestamp>-<subject>.md`                               | With email off, each message not sent (see below)                                                                                                                           | Nobody: you read them                                                                                      |
 | `logs/decisions-evaluation.md`, `.svg`, `logs/screening-outcomes.md` | Reports, regenerated on each run: never archive them                                                                                                                        | The Monday briefing reads `decisions-evaluation.md`                                                        |
 
 Nothing deletes a `logs/pending/` file, and you must not delete one by hand: an escalation is open while its file exists and the store does not list it closed, so deleting an open one removes it from every digest with no command. Close it with a `resolve` batch in `inbox/` (see [input-format](input-format.md)); the file then stays as the record, grows with the other logs and is archived like them, only once closed (see _Archiving old logs_; `pending:list` prints the ones still open).
 
 ## Report files written when email is off
 
-With `MAIL_TRANSPORT=none` (`email: false` in the reusable workflows) nothing is sent. From
-[#33](https://github.com/alvaromongon/finance-agent/issues/33) on, each message the engine would
-have emailed (heartbeat digest, screening summary, Monday briefing summary, alerts) is written
-instead as one Markdown file under `logs/`, with its subject, body and source, named so that it
-sorts by date. They are for you to read in the data repository. Nothing deletes them, so they grow
-like the other Markdown logs and are archived the same way (next section). They are not write-only: the Monday briefing reads every `logs/<YYYY-MM-DD>*.md` of the last 30 days, apart
-from the files with `weekly-review` or `monday-briefing` in their name, as context for its
-summary. A report file whose name starts with a date is therefore read back for 30 days; one
-whose name does not is not (`src/monday-briefing.ts`). Until #33
-lands, the engine writes no such file and an email that is off is only logged.
+With `MAIL_TRANSPORT=none` (`email: false` in the reusable workflows) nothing is sent. Each
+message the engine would have emailed (heartbeat digest, screening summary, Monday briefing
+summary, alerts) is written instead as one Markdown file in `logs/emails/`, with its subject,
+source, creation time (UTC) and body. The name starts with that time, so the files sort by date.
+They are for you to read in the data repository: the engine never reads them back, and the Monday
+briefing does not read this folder. Nothing deletes them, so they grow like the other Markdown
+logs and are archived the same way (next section; list `logs/emails/*.md`). The email relay
+workflow with `email: false` sends and writes nothing.
 
 ## Archiving old logs
 
