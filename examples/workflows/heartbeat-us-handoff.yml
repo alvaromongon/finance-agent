@@ -52,27 +52,25 @@ jobs:
           message: "chore(logs): heartbeat USD"
 
   wake-routine:
-    # Wakes the routine only when escalations are waiting. If this step fails or is
-    # skipped, the routine's daily schedule picks them up (docs/routine-runner.md).
-    needs: commit
+    # Wakes the routine only for the escalations this run added: the files left from earlier runs
+    # (closed, or rejected by the routine and still open) never wake it again. If this step fails or
+    # is skipped, the routine's daily schedule picks them up (docs/routine-runner.md).
+    needs: [heartbeat, commit]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
         with:
-          # The branch tip, not the run's starting commit (GITHUB_SHA): the commit job has pushed
-          # the pending files since, and only the tip contains them.
-          ref: ${{ github.ref_name }}
-          persist-credentials: false
-          sparse-checkout: finance-agent/logs/pending
+          name: ${{ needs.heartbeat.outputs.changes-artifact }}
+          path: changes
       - name: Fire the routine
         env:
           ROUTINE_FIRE_URL: ${{ secrets.ROUTINE_FIRE_URL }} # the routine's API trigger URL
           ROUTINE_TOKEN: ${{ secrets.ROUTINE_TOKEN }} # the token shown once when the trigger is created
         run: |
-          if ! compgen -G "finance-agent/logs/pending/*.md" > /dev/null; then
-            echo "No pending escalations — not waking the routine."
+          summary="$(git apply --allow-empty --summary changes/changes.patch)"
+          if ! grep -q ' create mode [0-9]* finance-agent/logs/pending/[^/]*\.md$' <<< "$summary"; then
+            echo "No new escalations — not waking the routine."
             exit 0
           fi
           # Request as documented in "Trigger a routine":
