@@ -30,7 +30,7 @@ import { join } from "node:path";
 import yaml from "js-yaml";
 import { config } from "./config.js";
 import { describeProblems, readConfiguration, resolveConfiguration } from "./configuration.js";
-import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
+import { createMarketDataProvider } from "./providers/factory.js";
 import { fetchHeadlines } from "./providers/news-provider.js";
 import { computeTechnicals } from "./utils/technicals.js";
 import {
@@ -350,7 +350,7 @@ export async function prepareScreening(
   provider: {
     getHistorical: (t: string, r: "1y") => Promise<HistoricalBar[]>;
     getPrices: (t: string[]) => Promise<Map<string, number>>;
-  } = new YahooFinanceProvider(),
+  } = createMarketDataProvider(),
   headlinesFetcher: (ticker: string) => Promise<string[]> = fetchHeadlines,
 ): Promise<PreparedScreening> {
   const today = new Date().toISOString().slice(0, 10);
