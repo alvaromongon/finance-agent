@@ -19,6 +19,7 @@ import {
   type EvaluationReport,
 } from "./decisions-evaluation.js";
 import { normalizeEol } from "./eol.js";
+import { printable } from "./printable.js";
 import type { SiloWarning } from "./silo-performance.js";
 
 // Format, not output: monday-briefing:prepare finds the board by this heading, so
@@ -47,6 +48,9 @@ function smallSampleWarning(sizes: readonly number[], m: Messages): string[] {
 /** Skipped exits named one by one in the board; the rest are only counted (until #44 every real exit is skipped). */
 const SKIPPED_EXITS_SHOWN = 10;
 
+/** The reason of a skipped line on one line: the problems of a decision that does not validate come one per line. */
+const oneLine = (reason: string): string => reason.replace(":\n- ", ": ").replaceAll("\n- ", "; ");
+
 /** A silo reconstruction warning in words, in the language of `m`. */
 function siloWarningLine(w: SiloWarning, m: Messages): string {
   const t = m.evaluation.siloWarnings;
@@ -70,8 +74,15 @@ function siloWarningLine(w: SiloWarning, m: Messages): string {
 export function boardWarnings(board: CutBoard, m: Messages = messages()): { title: string; lines: string[] }[] {
   const t = m.evaluation;
   const groups = board.warnings.map(
-    (w): { group: "reconstruction" | "unmeasured" | "missing"; title: string; lines: string[] } => {
+    (w): { group: "skipped" | "reconstruction" | "unmeasured" | "missing"; title: string; lines: string[] } => {
       switch (w.kind) {
+        case "skippedLines":
+          return {
+            group: "skipped",
+            title: t.skippedLines.title,
+            // The reason can quote the line: its control characters must not break the report or reach the terminal.
+            lines: w.lines.map((l) => t.skippedLines.line(printable(l.file), l.line, printable(oneLine(l.reason)))),
+          };
         case "decisionsMissing":
           return { group: "missing", title: t.decisionsMissing.title, lines: [t.decisionsMissing.line(w.before)] };
         case "reconstruction":
@@ -122,7 +133,9 @@ function cutBoardSection(board: CutBoard, m: Messages): string[] {
   const t = m.evaluation;
   const { framework: f, trades } = board;
   const lines = [CUT_BOARD_HEADING, ""];
-  if (board.measuredFrom == null) return [...lines, t.emptyRegistry, ""];
+  const warnings = boardWarnings(board, m).flatMap((g) => [g.title, ...g.lines.map((l) => `> - ${l}`), ""]);
+  // With no decision to measure, a warning can still say why: none of the lines could be read.
+  if (board.measuredFrom == null) return [...lines, t.emptyRegistry, "", ...warnings];
 
   if (board.counterStart == null) {
     lines.push(...t.counterNotStarted(board.rulesVersion, board.measuredFrom), "");
@@ -172,10 +185,7 @@ function cutBoardSection(board: CutBoard, m: Messages): string[] {
   if (trades.withR > 0 && trades.withR < MIN_SAMPLE) {
     lines.push(...t.tradesSmallSample(MIN_SAMPLE), "");
   }
-  for (const group of boardWarnings(board, m)) {
-    lines.push(group.title, ...group.lines.map((l) => `> - ${l}`), "");
-  }
-  return lines;
+  return [...lines, ...warnings];
 }
 
 function howToReadSection(board: CutBoard, m: Messages): string[] {

@@ -81,8 +81,11 @@ not act on a file they cannot fully read, refuse it, naming the file and the row
 
 Two cases are the same everywhere:
 
-- A decision-log line (`logs/decisions.jsonl` or an archived quarter) whose ticker does not parse is
-  skipped with a console warning by every reader.
+- A decision-log line (`logs/decisions.jsonl` or an archived quarter) that does not validate (a ticker
+  that does not parse among the reasons) is skipped with a console warning by every reader.
+  `decisions:evaluate` also lists each skipped line in its report, with the file, the line number and
+  the reason, and measures without it; the [lots check](#lots) still applies, so a skipped
+  line that leaves the log and the lots inconsistent (the exit that used up a lot) makes it refuse.
 - A `benchmark` whose ticker does not parse is dropped from its decision-log line with a console
   warning, and the decision is kept.
 
