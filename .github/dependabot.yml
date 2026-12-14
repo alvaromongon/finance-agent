@@ -10,9 +10,15 @@ updates:
       # js-yaml 5 drops DumpOptions.quotingType, used to write the brain; see the migration issue.
       - dependency-name: js-yaml
         update-types: ["version-update:semver-major"]
+      # typescript-eslint peers typescript <6.1.0 (8.75.0, 2026-12-14); lift this when it supports
+      # the next TypeScript major.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
+      # Majors come as their own PRs, so one incompatible major does not block the rest.
       dev-dependencies:
         dependency-type: development
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: /
