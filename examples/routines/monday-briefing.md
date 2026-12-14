@@ -33,8 +33,9 @@ installed in `$ENGINE_DIR` by the SessionStart hook. The system prompt is
 5. Commit and push (change the `finance-agent/` prefix to your data path):
    ```bash
    # the prices it refreshes are telemetry; the stops it proposes are a new batch of set_stop commands in
-   # inbox/. The routine never commits state: the inbox workflow applies the batches.
-   git add -A -- finance-agent/logs/ finance-agent/telemetry/ finance-agent/tesis/
+   # inbox/. The routine never commits state: the inbox workflow applies the batches (state/config/ only holds the
+   # engine's copies of the last valid configuration).
+   git add -A -- finance-agent/logs/ finance-agent/telemetry/ finance-agent/tesis/ finance-agent/state/config/
    [ -d finance-agent/inbox ] && git add -A -- finance-agent/inbox/
    git diff --cached --quiet || git commit -m "chore(logs): Monday briefing $(date -u +%F)"
    # a price that changes regenerates the view (portfolio.md) from the store; drop it, or the pull refuses to run

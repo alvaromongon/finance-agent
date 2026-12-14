@@ -26,7 +26,7 @@ in `$ENGINE_DIR` by the SessionStart hook. The system prompt is
 2. Commit and push the prepared run now, so a session that dies halfway does not lose the
    candidates (change the `finance-agent/` prefix to your data path):
    ```bash
-   git add -A -- finance-agent/logs/
+   git add -A -- finance-agent/logs/ finance-agent/state/config/
    git diff --cached --quiet || git commit -m "chore(screening): prepare weekly screening $(date -u +%F)"
    git pull --rebase origin <default-branch> && git push origin <default-branch>
    ```
@@ -38,7 +38,7 @@ in `$ENGINE_DIR` by the SessionStart hook. The system prompt is
       contain a line `JSON`. On success the engine records the log entry and the thesis, drops a `watch` command for the
       candidate in `inbox/` (the inbox workflow applies it), and deletes the file.
 4. Commit and push the results the same way as step 2, with
-   `git add -A -- finance-agent/logs/ finance-agent/tesis/ finance-agent/inbox/ finance-agent/screening-log.md`
+   `git add -A -- finance-agent/logs/ finance-agent/tesis/ finance-agent/inbox/ finance-agent/screening-log.md finance-agent/state/config/`
    and the message `chore(screening): weekly screening <date>`, committing only if something is
    staged (`git diff --cached --quiet || git commit ...`).
 5. Do not run `screening:summarize`. The pushed `logs/pending-screening/results.jsonl` triggers the

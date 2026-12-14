@@ -1,6 +1,8 @@
 /**
  * Nothing the examples commit bypasses the compare-and-swap of the state commit (#134): the routine prompts commit
  * no state, and a workflow that names the view of the state (`portfolio.md`) guards it with `state-paths` (#193).
+ * A routine commits what its Actions caller commits, state aside, so the last valid configuration the engine writes to
+ * `state/config/` is never left behind (#219).
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -22,6 +24,27 @@ describe("example commit paths", () => {
         assert.doesNotMatch(line, STATE, `${file} commits state: ${line.trim()}`);
     }
   });
+
+  // The pending-escalations routine has no Actions caller of its own.
+  for (const name of ["weekly-screening", "monday-briefing"]) {
+    it(`the ${name} routine commits the paths of its Actions caller`, async () => {
+      const caller = name === "weekly-screening" ? "screening" : name;
+      const workflow = await readFile(join(EXAMPLES, "workflows", `${caller}.yml`), "utf8");
+      const expected = /^ {10}paths: (.*)$/m
+        .exec(workflow)![1]
+        .split(" ")
+        .filter((path) => !STATE.test(path));
+      const routine = await readFile(join(EXAMPLES, "routines", `${name}.md`), "utf8");
+      // One entry per commit: the paths of the `git add` lines that precede each `git commit`.
+      const commits = routine
+        .split("git commit")
+        .map((part) => [...part.matchAll(/git add -A -- ([^`&\n]+)/g)].flatMap(([, paths]) => paths.trim().split(" ")))
+        .filter((paths) => paths.length > 0);
+      assert.deepEqual([...new Set(commits.flat())].sort(), expected.sort());
+      // Every commit, also the early one of the screening, follows a step that saved the configuration.
+      for (const paths of commits) assert.ok(paths.includes("finance-agent/state/config/"), paths.join(" "));
+    });
+  }
 
   it("the Monday briefing drops the regenerated view before it pulls", async () => {
     const text = await readFile(join(EXAMPLES, "routines", "monday-briefing.md"), "utf8");
