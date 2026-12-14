@@ -10,7 +10,7 @@
 //     cloud environments, whose egress proxy only tunnels port 443.
 import { readCompanyLabel, type CompanyLabel } from "./utils/company-names.js";
 import nodemailer from "nodemailer";
-import { marked } from "marked";
+import { Marked } from "marked";
 import { config } from "./config.js";
 import { messages, type Messages } from "./i18n/index.js";
 import { writeEmailReport, writeOutboxMessage } from "./vault-io.js";
@@ -18,11 +18,47 @@ import { describeTicket } from "./utils/sizing.js";
 import { describeConviction } from "./utils/conviction.js";
 import type { EngineConviction, EngineTicket, Recommendation } from "./types.js";
 
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+
+/** The URL, normalized and escaped, if its scheme is http or https; null otherwise (relative ones included). */
+function webUrl(href: string): string | null {
+  if (!URL.canParse(href)) return null;
+  const url = new URL(href);
+  return url.protocol === "http:" || url.protocol === "https:" ? escapeHtml(url.href) : null;
+}
+
+// Bodies carry model text (written with news headlines and web searches) and the raw text of owner-written
+// files, so none of it becomes live markup: raw HTML is shown as text, no image is loaded and the only links
+// are http(s) ones, where what is clicked is the URL the reader sees (#72).
+const emailMarkdown = new Marked({
+  renderer: {
+    html({ text, block }) {
+      return block ? `<p>${escapeHtml(text.trim())}</p>\n` : escapeHtml(text);
+    },
+    // Text inside a raw <code> or <pre> arrives marked as already escaped and would be written as it is.
+    text(token) {
+      return "escaped" in token && token.escaped ? escapeHtml(token.text) : false;
+    },
+    image({ href, text }) {
+      const url = webUrl(href);
+      return [escapeHtml(text), url && `(${url})`].filter(Boolean).join(" ");
+    },
+    link({ href, tokens, autolink }) {
+      const text = this.parser.parseInline(tokens);
+      const url = webUrl(href);
+      if (url === null) return text;
+      const anchor = `<a href="${url}">${url}</a>`;
+      return autolink ? anchor : `${text} (${anchor})`;
+    },
+  },
+});
+
 // Bodies are written in Markdown (LLM and fixed templates). Gmail does not
 // render Markdown in plain-text emails, so besides `text` an `html` part with
 // the converted Markdown is sent — same content, readable in the mail client.
-function markdownToEmailHtml(markdown: string): string {
-  const content = marked.parse(markdown, { async: false });
+export function markdownToEmailHtml(markdown: string): string {
+  const content = emailMarkdown.parse(markdown, { async: false });
   return [
     '<div style="font-family: -apple-system, Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.5; color: #1a1a1a; max-width: 720px;">',
     "<style>",

@@ -417,6 +417,26 @@ describe("monday-briefing prepare/finalize", () => {
       }
     });
 
+    it("the email body keeps its headings, lists and tables in HTML, and the report's raw HTML is inert (#72)", async () => {
+      const log = mock.method(console, "log", () => {});
+      const warn = mock.method(console, "warn", () => {});
+      let body: string | undefined;
+      try {
+        await finalizeBriefing(VALID_REPORT.replace("## 1.", "<img src=x>\n\n## 1."), fakeProvider);
+        // Without SMTP the email is dumped to the log: subject line, then the body.
+        body = log.mock.calls.map((c) => String(c.arguments[0])).find((line) => line.startsWith("\n=== "));
+      } finally {
+        log.mock.restore();
+        warn.mock.restore();
+      }
+      const { markdownToEmailHtml } = await import("../mailer.js");
+      const html = markdownToEmailHtml(body ?? "");
+
+      for (const tag of ["<h2>", "<li>", "<table>"]) assert.ok(html.includes(tag), tag);
+      assert.ok(html.includes("&lt;img src=x&gt;"));
+      assert.doesNotMatch(html, /<img/);
+    });
+
     it("with the watchlist in the store, finalize changes neither the store nor its views: it proposes the retirement (#140)", async () => {
       await holdWatchlistInStore();
       const state = ["state/portfolio.json", "state/portfolio.last-readable.json", "watchlist.md", "portfolio.md"];
