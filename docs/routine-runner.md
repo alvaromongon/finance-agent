@@ -36,12 +36,12 @@ and report if one is missing.
 | `REFERENCE_TICKER_EUR`, `REFERENCE_TICKER_USD` | The silo benchmark ETFs, as in the [configuration](../README.md#configuration-step-by-step).                                                  |
 | `ENGINE_REF`                                   | The engine tag to install, for example `v0.3.0` (used by the hook below).                                                                     |
 | `ENGINE_DIR`                                   | Where the hook installs the engine; the prompts run their commands from there.                                                                |
-| `ACCOUNT_ENV`                                  | `real` or `paper` (optional): drives only the advisory two-month rule warning on a BUY.                                                       |
+| `ACCOUNT_ENV`                                  | `real` or `paper` (optional): drives only the advisory [two-month rule](glossary.md#two-month-rule) warning on a BUY.                         |
 
 Leave the SMTP variables and `ANTHROPIC_API_KEY` out: neither is used in this runner. The other
-variables in [`.env.example`](../.env.example) keep their defaults. `ACCOUNT_ENV` only matters for the
-[two-month rule](glossary.md#two-month-rule) warning that `pending:record` adds to a BUY it records. The reusable workflows do
-not pass `ACCOUNT_ENV` yet, so the heartbeat and the Monday briefing they run do not warn about it.
+variables in [`.env.example`](../.env.example) keep their defaults. `ACCOUNT_ENV` only matters where a BUY is
+recorded and warned about: by `pending:record` and by a heartbeat in API mode. The reusable workflows do not pass
+`ACCOUNT_ENV` yet, so the heartbeat they run does not warn. The Monday briefing records no BUY.
 
 The email relay is required: with `MAIL_TRANSPORT=outbox` nothing leaves the routine, so install
 [`email-relay.yml`](../examples/workflows/email-relay.yml) with its SMTP variables and secret.
@@ -151,10 +151,10 @@ itself, say so in your `routines/execution-analysis.md`.
 
 ## Switching modes
 
-A deployment runs in one of two modes:
+A deployment runs in one of the two [reasoner](glossary.md#reasoner-api-and-handoff) modes:
 
-- **API**: GitHub Actions reasons with the Anthropic API ([README](../README.md#api-runner-github-actions)).
-- **Handoff**: the routines of this guide reason.
+- **API**: its callers are the [API runner](../README.md#api-runner-github-actions) of the README.
+- **Handoff**: its callers and routines are the ones of this guide.
 
 Only one is active at a time: with both, the same signal is analysed twice. The callers of both can stay in
 `.github/workflows/`; switching enables one set and disables the other, and pauses or resumes the routines.

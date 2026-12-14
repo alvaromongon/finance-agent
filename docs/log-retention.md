@@ -165,16 +165,18 @@ archived files in name order and then the live file. A line that does not valida
 a warning naming the file and line.
 
 **Where it must be set.** Where you want the full history: your `decisions:evaluate` and
-`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` use it when it is
-there. `decision:record` needs it in one case only: an `adjust_stop` whose explicit `related_id` is an archived
-proposal is refused when the archive is not readable. `inbox:ingest` records a sale without it, except for a lot
-whose earlier exits are in an archive made with an earlier version of this program (see above).
+`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` use it
+when it is there. `decision:record` needs it in one case only: an `adjust_stop` whose explicit
+`related_id` is an archived proposal is refused when the archive is not readable. `inbox:ingest`
+records a sale without it, except for a lot whose earlier exits are in an archive made with an
+earlier version of this program (see above).
 
-**What is lost without it**: the evaluation measures the live file only, so trades closed in an archived quarter drop out of the SLIs, and the silo
-reconstruction cannot see archived flows (it then warns about negative cash or oversold units, and
-the cutoff board says decisions are missing before a date). Nothing is written wrongly: the
-reports are regenerated on each run. The reusable workflows do not take the variable yet, so in
-their CI the evaluation is of the live file until it does.
+**What is lost without it**: the evaluation measures the live file only, so trades closed in an
+archived quarter drop out of the SLIs, and the silo reconstruction cannot see archived flows (it
+then warns about negative cash or oversold units, and the cutoff board says decisions are missing
+before a date). Nothing is written wrongly: the reports are regenerated on each run. The reusable
+workflows do not take the variable yet, so in their CI the evaluation is of the live file until it
+does.
 
 **Warnings.** The engine never changes its result for these, but says on stderr:
 

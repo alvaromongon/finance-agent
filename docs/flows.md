@@ -271,7 +271,9 @@ them. It needs one history request per position with a stop; without ATR the pos
   workflow of the engine or of `examples/workflows/` runs `decision:record` or sets `STATE_COMMIT=git` for it: the owner
   runs it by hand or from the portfolio-sync routine, which leaves its files in the working copy to commit.
 - **When it fails**: nothing is written before the checks pass; a missing rules version stops the record, because a
-  Markdown log without its decision line would mean measuring halfway. No message asks the owner to edit the portfolio by hand.
+  Markdown log without its decision line would mean measuring halfway. An `adjust_stop` whose `related_id` is not in
+  the decisions read is refused, and the message names `DECISIONS_ARCHIVE_DIR` when the archive could not be listed. No
+  message asks the owner to edit the portfolio by hand.
 - **Why**: [ADR-0006](decisions/0006-single-append-only-decision-log.md),
   [ADR-0009](decisions/0009-swing-framework-risk-sizing-and-measurement.md),
   [ADR-0015](decisions/0015-open-lots-live-in-the-portfolio.md) (lots), and for the lot design
@@ -444,8 +446,9 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      summary with the number of each, and exit 1; exit 0 when there is none. A clean batch whose commands leave a
      position they touched (a buy, a sale, a `set_stop` or `clear_stop`) with no stop gets a warning line for it,
      naming the silo, which does not change the exit code. So does each difference a `snapshot` found (see
-     [Apply the inbox](#apply-the-inbox)): the check says what the broker and the engine hold and the size of it. A `strategies/base.md` that does not validate gets the
-     same `WARNING, configuration:` line `inbox:ingest` prints (#194); it never changes what a batch accepts.
+     [Apply the inbox](#apply-the-inbox)): the check says what the broker and the engine hold and the size of it. With a non-empty inbox, a
+     `strategies/base.md` that does not validate gets the same `WARNING, configuration:` line `inbox:ingest` prints (#194). The
+     check does not refuse a batch for it, although `inbox:ingest` refuses them when there is no last valid version.
 - **Writes**: nothing, neither in `inbox/` nor in the state. The [heartbeat](#heartbeat) never runs a batch: it reads
   only the list of the rejected files, to name them in its digest, so a batch with errors does not affect its stop
   check. The check names the rejected batches awaiting an answer in a line of its own, which does not change the exit
@@ -575,7 +578,7 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      line that fails to validate is skipped with a warning and listed in the report (file, line number,
      reason). Without the variable only the live file
      is read, and the engine says so on stderr, as it does for a directory that does not exist, is
-     not a directory or is not absolute (a note once per run when it is unset; no exit code or output
+     not a directory, cannot be listed or is not absolute (a note once per run when it is unset; no exit code or output
      changes; see [Log retention](log-retention.md#reading-the-archive-back)). Check the portfolio's lots against it,
      and stop if they do not match.
   2. Compute the net [R](glossary.md#r) of each closed trade, one per [lot](glossary.md#lot), from
@@ -624,8 +627,9 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
     `logs/emails/` (see [Log retention](log-retention.md#report-files-written-when-email-is-off))
     and the call counts as handled.
   - A sent email has the Markdown body as its plain-text part and, converted, as its HTML part. The
-    HTML part shows raw HTML as text, loads no image (its alt text and URL are shown) and links only
-    `http`/`https` URLs, written out next to the link's text.
+    HTML part shows raw HTML as text, loads no image (its alt text is shown, and its URL if
+    `http`/`https`) and links only `http`/`https` URLs, written out next to the link's text; a link with any other scheme
+    shows only its text.
 - **Reads / writes**: `logs/outbox/`, `logs/emails/`; SMTP settings from the environment.
 - **When it fails**: with `MAIL_REQUIRE_DELIVERY=true` and no SMTP configured, every entry point
   that can send fails at startup, before any work. A send that fails afterwards turns the run red.
