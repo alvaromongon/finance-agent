@@ -954,6 +954,23 @@ export async function deleteScreeningRunResults(): Promise<void> {
   );
 }
 
+// ─── Report files (email off) ─────────────────────────────────────
+//
+// With MAIL_TRANSPORT=none each message is kept as Markdown in logs/emails/,
+// for the owner to read in the data repository. A subfolder keeps them out of
+// the logs/ listing that the Monday briefing and the cooldown read.
+
+/** Writes a message that is not sent. Returns the path relative to the project directory (for logs). */
+export async function writeEmailReport(msg: Omit<OutboxMessage, "created">): Promise<string> {
+  const created = new Date().toISOString();
+  const filename = `${messageFileStem(msg.subject, created)}.md`;
+  const dir = join(projectDir(), "logs", "emails");
+  const content = [`# ${msg.subject}`, "", `- Source: ${msg.source}`, `- Created: ${created}`, "", msg.body, ""];
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, filename), content.join("\n"), "utf8");
+  return ["logs", "emails", filename].join("/"); // POSIX on purpose, as in writeOutboxMessage
+}
+
 // ─── Email outbox ("outbox" transport) ────────────────────────────
 //
 // Routines cloud environments cannot open SMTP (the egress proxy only tunnels
@@ -989,20 +1006,27 @@ function outboxFilePath(filename: string): string {
 }
 
 /**
- * Enqueues an email in logs/outbox/. The millisecond timestamp avoids
+ * File name of a message without its extension, `<YYYYMMDD>T<HHMMSS>-<mmm>Z-<slug>`. The millisecond timestamp avoids
  * realistic collisions and makes lexicographic order chronological.
- * Returns the path relative to the project directory (for logs).
  */
-export async function writeOutboxMessage(msg: Omit<OutboxMessage, "created">): Promise<string> {
-  const now = new Date().toISOString(); // 2026-07-18T12:34:56.789Z
-  const stamp = now.replace(/[-:]/g, "").replace(".", "-"); // 20260718T123456-789Z
+function messageFileStem(subject: string, created: string): string {
+  const stamp = created.replace(/[-:]/g, "").replace(".", "-"); // 20260718T123456-789Z
   const slug =
-    msg.subject
+    subject
       .toLowerCase()
       .replace(/[^a-z0-9.]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "email";
-  const filename = `${stamp}-${slug}.json`;
+  return `${stamp}-${slug}`;
+}
+
+/**
+ * Enqueues an email in logs/outbox/.
+ * Returns the path relative to the project directory (for logs).
+ */
+export async function writeOutboxMessage(msg: Omit<OutboxMessage, "created">): Promise<string> {
+  const now = new Date().toISOString(); // 2026-07-18T12:34:56.789Z
+  const filename = `${messageFileStem(msg.subject, now)}.json`;
 
   const message: OutboxMessage = { ...msg, created: now };
   await mkdir(outboxDir(), { recursive: true });

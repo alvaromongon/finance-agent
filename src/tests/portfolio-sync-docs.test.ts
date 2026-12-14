@@ -197,7 +197,7 @@ describe("log retention doc", () => {
   it("covers the report files written when email is off (#33) and says they archive like the Markdown logs", async () => {
     const doc = await read(RETENTION);
     assert.match(doc, /MAIL_TRANSPORT=none/);
-    assert.match(doc, /#33/);
+    assert.match(doc, /logs\/emails\//);
     assert.match(doc, /report files?/i);
   });
 
@@ -208,17 +208,14 @@ describe("log retention doc", () => {
     }
   });
 
-  it("says the Monday briefing reads back the dated logs of the last 30 days, report files included", async () => {
+  it("says the report files stay out of what the Monday briefing reads back", async () => {
     const doc = await read(RETENTION);
     const section = doc.slice(
       doc.indexOf("## Report files written when email is off"),
       doc.indexOf("## Archiving old logs"),
     );
-    assert.doesNotMatch(section, /nothing reads them back/);
-    assert.match(section, /Monday briefing reads/);
-    assert.match(section, /last 30 days/);
-    assert.match(section, /weekly-review/);
-    assert.doesNotMatch(doc, /\| Nobody: you read them/);
+    assert.match(section, /Monday\s+briefing\s+does\s+not\s+read/);
+    assert.doesNotMatch(doc, /Until\s+#33\s+lands/);
   });
 
   it("explains what stays live for an open lot, that inbox:ingest needs no archive, and what the evaluation loses", async () => {
