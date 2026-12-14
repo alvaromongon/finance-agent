@@ -368,6 +368,10 @@ export const es: Messages = {
       "> [!warning] Muestra pequeña",
       `> Con menos de ${min} operaciones, la esperanza describe, no decide.`,
     ],
+    skippedLines: {
+      title: "> [!warning] Líneas del registro de decisiones descartadas",
+      line: (file, line, reason) => `${file}, línea ${line}: ${reason}`,
+    },
     decisionsMissing: {
       title: "> [!warning] Faltan decisiones del registro",
       line: (before) => `faltan decisiones anteriores al ${before}: ¿está definido \`DECISIONS_ARCHIVE_DIR\`?`,

@@ -393,6 +393,14 @@ export function lotSnapshotProblems(raw: Record<string, unknown>): string[] {
   return errors;
 }
 
+/** A line of the decision log that does not validate, so no reader takes it (ADR-0016). */
+export interface SkippedLine {
+  /** `logs/decisions.jsonl`, or the file name of an archived quarter. */
+  file: string;
+  line: number;
+  reason: string;
+}
+
 /**
  * Validates a decision against the schema. It collects every problem and throws
  * a single error, like `validateRecommendation`: a malformed line must not

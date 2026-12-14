@@ -572,7 +572,8 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 - **Steps**:
   1. Read the whole decision history: the live `logs/decisions.jsonl` and any
      `decisions-YYYY-QN.jsonl` in `DECISIONS_ARCHIVE_DIR`, de-duplicated by id and in date order; a
-     line that fails to validate is skipped with a warning. Without the variable only the live file
+     line that fails to validate is skipped with a warning and listed in the report (file, line number,
+     reason). Without the variable only the live file
      is read, and the engine says so on stderr, as it does for a directory that does not exist, is
      not a directory or is not absolute (a note once per run when it is unset; no exit code or output
      changes; see [Log retention](log-retention.md#reading-the-archive-back)). Check the portfolio's lots against it,

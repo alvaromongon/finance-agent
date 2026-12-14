@@ -346,6 +346,30 @@ describe("measurable exits: the five R tests of spec #27", () => {
     );
   });
 
+  it("#94: the report and the console list the lines skipped in the live log and in an archived quarter", async () => {
+    await entry(100, 10, 90, "2026-06-15");
+    await exit(120, 10, "2026-08-10");
+    const [, exitLine] = (await readFile(decisionsPath(), "utf8")).split("\n");
+    const broken = (fields: object) => JSON.stringify({ ...JSON.parse(exitLine), id: "broken", ...fields });
+    await writeFile(join(archiveDir, "decisions-2026-T1.jsonl"), `${broken({ ticker: "TC|K" })}\n`, "utf8");
+    await writeFile(decisionsPath(), `${await readFile(decisionsPath(), "utf8")}${broken({ pnl: 1e307 })}\n`, "utf8");
+    const warn = mock.method(console, "warn", () => {});
+
+    const report = await evaluate();
+
+    assertRs(tradeRs(report), [2]);
+    const board = extractCutBoard(renderDecisionsEvaluation(report))!;
+    const printed = warn.mock.calls.map((c) => String(c.arguments[0]));
+    for (const [at, reason] of [
+      ["decisions-2026-T1.jsonl, line 1: ", "TC|K"],
+      ["logs/decisions.jsonl, line 3: ", "too large to count in cents"],
+    ]) {
+      const listed = (lines: string[]) => lines.some((l) => l.includes(at) && l.includes(reason));
+      assert.ok(listed(board.split("\n")), `the report lists ${at}${reason}:\n${board}`);
+      assert.ok(listed(printed.filter((l) => l.startsWith("[test] ⚠"))), `the run prints ${at}${reason}`);
+    }
+  });
+
   it("R2b: a lot that is only partly sold is open, not a closed trade", async () => {
     // The 5 units sold of the 10 are not a trade yet; the other 5 close it.
     await entry(100, 10, 90, "2026-06-15");

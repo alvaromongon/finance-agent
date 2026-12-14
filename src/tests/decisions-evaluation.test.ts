@@ -1255,6 +1255,38 @@ describe("a log loaded without its archive (#69)", () => {
   });
 });
 
+describe("skipped log lines (#94)", () => {
+  const skippedLines = [{ file: "decisions-2026-T2.jsonl", line: 4, reason: "bad\rline" }];
+  const rendered = (m: typeof en, decisions: Decision[]) =>
+    boardWarnings(buildCutBoard({ ...INPUT, decisions, skippedLines }), m).find(
+      (g) => g.title === m.evaluation.skippedLines.title,
+    );
+
+  it("are a warning of the board in both languages, a control character of the reason escaped", () => {
+    for (const m of [en, es]) {
+      assert.deepEqual(rendered(m, [decision({ type: "hold" })])?.lines, [
+        m.evaluation.skippedLines.line("decisions-2026-T2.jsonl", 4, "bad\\rline"),
+      ]);
+    }
+    assert.notEqual(en.evaluation.skippedLines.title, es.evaluation.skippedLines.title);
+  });
+
+  it("put each reason on one line, its problems separated", () => {
+    const report = buildEvaluationReport({
+      ...INPUT,
+      skippedLines: [{ file: "logs/decisions.jsonl", line: 1, reason: "Invalid decision:\n- one\n- two" }],
+    });
+    assert.ok(renderDecisionsEvaluation(report).includes("Invalid decision: one; two\n"));
+  });
+
+  it("are in the report even when no line of the log could be read", () => {
+    const report = buildEvaluationReport({ ...INPUT, decisions: [], skippedLines });
+    const md = renderDecisionsEvaluation(report);
+    assert.ok(md.includes(es.evaluation.skippedLines.title), md);
+    assert.ok(md.includes("decisions-2026-T2.jsonl"), md);
+  });
+});
+
 describe("decisionGroupings", () => {
   it("splits the screening into ranking and exploration; drawn ones go in neither (ADR-0012)", () => {
     const screen = (fields: Partial<Decision>) => decision({ type: "screen_rejected", source: "screening", ...fields });

@@ -372,6 +372,10 @@ export const en = {
       "> [!warning] Small sample",
       `> With fewer than ${min} trades, the expectancy describes, it does not decide.`,
     ],
+    skippedLines: {
+      title: "> [!warning] Some decision-log lines were skipped",
+      line: (file: string, line: number, reason: string) => `${file}, line ${line}: ${reason}`,
+    },
     decisionsMissing: {
       title: "> [!warning] Part of the decision log was not loaded",
       line: (before: string) => `decisions are missing before ${before}: is \`DECISIONS_ARCHIVE_DIR\` set?`,
