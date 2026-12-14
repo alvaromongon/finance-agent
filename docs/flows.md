@@ -622,6 +622,9 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
   - `none`: email is switched off; nothing is sent, the message is written as a Markdown file in
     `logs/emails/` (see [Log retention](log-retention.md#report-files-written-when-email-is-off))
     and the call counts as handled.
+  - A sent email has the Markdown body as its plain-text part and, converted, as its HTML part. The
+    HTML part shows raw HTML as text, loads no image (its alt text and URL are shown) and links only
+    `http`/`https` URLs, written out next to the link's text.
 - **Reads / writes**: `logs/outbox/`, `logs/emails/`; SMTP settings from the environment.
 - **When it fails**: with `MAIL_REQUIRE_DELIVERY=true` and no SMTP configured, every entry point
   that can send fails at startup, before any work. A send that fails afterwards turns the run red.
