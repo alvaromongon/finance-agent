@@ -7,6 +7,7 @@ name: Finance Agent — email relay
 
 on:
   push:
+    branches: [main] # your default branch: change it together with the branch name
     paths: # change the finance-agent/ prefix together with data-path
       - "finance-agent/logs/outbox/**"
       - "finance-agent/logs/pending-screening/results.jsonl"
