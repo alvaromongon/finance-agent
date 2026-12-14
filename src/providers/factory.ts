@@ -7,13 +7,16 @@ import { FixturesProvider } from "./fixtures.js";
 import { YahooFinanceProvider } from "./yahoo-finance.js";
 import type { IMarketDataProvider } from "./types.js";
 
-const PROVIDERS: Record<string, () => IMarketDataProvider> = {
+/** What the factory builds: the briefing and the screening need history, so every registered provider has it. */
+type ConfiguredProvider = IMarketDataProvider & Required<Pick<IMarketDataProvider, "getHistorical">>;
+
+const PROVIDERS: Record<string, () => ConfiguredProvider> = {
   "yahoo-finance": () => new YahooFinanceProvider(),
   // Saved bars, no network (demo and tests against examples/brain).
   fixtures: () => new FixturesProvider(config.marketData.fixturesDir()),
 };
 
-export function createMarketDataProvider(): IMarketDataProvider {
+export function createMarketDataProvider(): ConfiguredProvider {
   const name = config.marketData.provider;
   const factory = Object.hasOwn(PROVIDERS, name) ? PROVIDERS[name] : undefined;
   if (!factory) {

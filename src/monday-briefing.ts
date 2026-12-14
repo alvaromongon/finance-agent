@@ -31,7 +31,7 @@ import {
   type ConfigurationProblem,
 } from "./configuration.js";
 import { configurationWarningLines } from "./utils/configuration-warning.js";
-import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
+import { createMarketDataProvider } from "./providers/factory.js";
 import {
   appendDecisions,
   readDecisions,
@@ -101,7 +101,7 @@ export interface PreparedBriefing {
  * that in `prepare` mode stdout only holds the prompt (pipeable).
  */
 export async function prepareBriefing(
-  provider: TechnicalsProvider = new YahooFinanceProvider(),
+  provider: TechnicalsProvider = createMarketDataProvider(),
 ): Promise<PreparedBriefing> {
   const today = new Date().toISOString().slice(0, 10);
   const vaultDir = config.paths.vaultProjectDir;
@@ -302,7 +302,7 @@ export async function prepareBriefing(
  */
 export async function finalizeBriefing(
   fullText: string,
-  provider: TechnicalsProvider = new YahooFinanceProvider(),
+  provider: TechnicalsProvider = createMarketDataProvider(),
 ): Promise<void> {
   const problems = validateBriefingReport(fullText);
   if (problems.length > 0) {
