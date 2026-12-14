@@ -5,6 +5,8 @@
  * The program runs on a log the engine itself wrote; then the same sale is applied on four copies of the
  * vault: never archived, archived and readable, archived with the variable unset, and archived with it
  * set but missing.
+ *
+ * Prerequisites to run it: README.md › How to test.
  */
 import { before, after, describe, it } from "node:test";
 import assert from "node:assert/strict";
