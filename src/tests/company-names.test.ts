@@ -14,6 +14,7 @@ import { formatEngineTicketsSection } from "../utils/briefing-decisions.js";
 import { buildUserPrompt } from "../claude-analyst.js";
 import { responseLanguageInstruction } from "../i18n/index.js";
 import type { Signal } from "../types.js";
+import { writeWatchlist } from "./TestDoubles/state.js";
 
 const UNIVERSE = `---
 schema_version: 1
@@ -57,8 +58,6 @@ function digest(overrides: Partial<HeartbeatDigest>): HeartbeatDigest {
     minAtr: 2,
     breaches: [],
     lotsWarnings: [],
-    tickerWarnings: [],
-    unreadableCells: [],
     noStop: [],
     rejectedBatches: [],
     pendingEscalations: [],
@@ -80,7 +79,7 @@ describe("company names — the source", () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-names-"));
     process.env.VAULT_PROJECT_DIR = vaultDir;
     await writeFile(join(vaultDir, "screening-universe.md"), UNIVERSE, "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST, "utf8");
+    await writeWatchlist(vaultDir, WATCHLIST);
   });
   after(async () => {
     await rm(vaultDir, { recursive: true, force: true });

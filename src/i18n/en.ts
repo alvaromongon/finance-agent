@@ -114,8 +114,6 @@ export const en = {
     labels: {
       breaches: "stop crossed",
       lots: "problem with the lots",
-      tickers: "ticker that does not read",
-      unreadableCells: "cell that cannot be counted",
       noStop: "position without a stop",
       rejectedBatches: "rejected batch",
       pendingEscalations: "pending escalation",
@@ -149,9 +147,9 @@ export const en = {
     lotsIntro: [
       `## \`portfolio.md\`: problem with the lots`,
       ``,
-      `The \`Lots\` table cannot be read, is missing, or does not match \`Positions\` or the decision log. The heartbeat keeps`,
-      `watching your positions (stops, \`Volume\`, \`Avg price\`), but the evaluation and the`,
-      `inbox refuse the file until it is fixed:`,
+      `The lots do not match \`Positions\` or the decision log. The heartbeat keeps`,
+      `watching your positions (stops, \`Volume\`, \`Avg price\`), but the evaluation refuses`,
+      `to run until it is fixed:`,
       ``,
     ],
     lotsOutro: [
@@ -249,24 +247,6 @@ export const en = {
       ``,
       `The snapshot of the ${currency} silo as of **${date}** matches the engine's state: the cash and every position.`,
     ],
-    tickersIntro: [
-      `## \`portfolio.md\` or \`watchlist.md\`: ticker that does not read`,
-      ``,
-      `These rows have a ticker outside the pattern (letters, digits and \`. - ^ =\`, with at least one letter or digit, no two dots in a row, no leading dot) and are skipped. The heartbeat keeps`,
-      `watching everything else, but it does not watch these until they are fixed.`,
-      `The rows:`,
-      ``,
-    ],
-    tickersOutro: [``, `Fix the ticker by hand (see \`docs/input-format.md\`).`],
-    unreadableCellsIntro: [
-      `## \`portfolio.md\`: cell that cannot be counted`,
-      ``,
-      `These cells hold an amount too large to count in cents. They read as unreadable (a P/L as 0, available cash as`,
-      `0, total cash as absent) and the row is still watched. Reading available or total cash as 0 or absent can only`,
-      `cut or block a buy, never enlarge one; a P/L is display only:`,
-      ``,
-    ],
-    unreadableCellsOutro: [``, `Fix the cell by hand (see \`docs/input-format.md\`).`],
     tightIntro: (minAtr: number) => [
       `## Stops too tight`,
       ``,

@@ -19,7 +19,7 @@ import {
   readDecisions,
   readHeartbeatSent,
   readRulesVersion,
-  readWatchlistSkippingBadTickers,
+  readWatchlist,
   writeHeartbeatSent,
 } from "./vault-io.js";
 import { readPortfolio, recordPrices } from "./portfolio-store.js";
@@ -67,8 +67,6 @@ export async function runHeartbeat(currency: Currency, deps: HeartbeatDeps): Pro
     minAtr: config.strategy.stopMinAtr,
     breaches: [],
     lotsWarnings: [],
-    tickerWarnings: [],
-    unreadableCells: [],
     noStop: [],
     rejectedBatches: [],
     pendingEscalations: [],
@@ -120,10 +118,7 @@ async function collect(currency: Currency, today: string, deps: HeartbeatDeps, d
   // 1. Read the portfolio state (updated by hand from the broker).
   //    A state file that does not read never stops risk watch (ADR-0015, #139): the run goes on over the last state that
   //    did read and names the corruption in the digest.
-  const { portfolio, lotsProblem, skippedRows, unreadableCells, staleness, storeProblem } = await readPortfolio(
-    currency,
-    { lastReadable: true },
-  );
+  const { portfolio, staleness, storeProblem } = await readPortfolio(currency, { lastReadable: true });
   if (storeProblem !== undefined) {
     digest.storeProblem = storeProblem;
     console.warn(`[finance-agent] WARNING, state: ${storeProblem}; watching the last state that read`);
@@ -144,20 +139,6 @@ async function collect(currency: Currency, today: string, deps: HeartbeatDeps, d
   for (const line of describeProblems(digest.configurationProblems)) {
     console.warn(`[finance-agent] WARNING, configuration: ${line}`);
   }
-  // A row whose ticker does not parse is skipped and reported, never a reason to stop watching the rest
-  // (ADR-0015: a typo must never switch off stop alerts; ADR-0016).
-  const tickerWarning = (message: string): void => {
-    digest.tickerWarnings.push(message);
-    console.warn(`[finance-agent] WARNING, ticker: ${message}`);
-  };
-  skippedRows.forEach(tickerWarning);
-  // A Positions P/L or Cash cell too large to count in cents reads as unreadable (P/L 0, cash 0): the run
-  // goes on and the digest names the cell (#86).
-  for (const message of unreadableCells) {
-    digest.unreadableCells.push(message);
-    console.warn(`[finance-agent] WARNING, unreadable cell: ${message}`);
-  }
-
   // A batch the inbox rejected and nobody answered (replaced or discarded) is named in every digest (#152). Only the
   // list of the rejected files is read, never a batch run; a folder that cannot be read is said and never stops the run:
   // the stops below must still be watched.
@@ -173,15 +154,15 @@ async function collect(currency: Currency, today: string, deps: HeartbeatDeps, d
   });
 
   const checkLots = (): void => {
-    digest.lotsWarnings = lotsProblem ? [lotsProblem] : lotsCheck(portfolio);
+    digest.lotsWarnings = lotsCheck(portfolio);
     for (const w of digest.lotsWarnings) console.warn(`[finance-agent] WARNING, Lots: ${w}`);
   };
 
   // 2. Load the watchlist and get market prices from the active provider.
   // The tickers to watch are the union watchlist ∪ portfolio.positions
   //: an open position is watched for risk whether or not it has
-  // an entry in watchlist.md.
-  const watchlist = await readWatchlistSkippingBadTickers(currency, tickerWarning);
+  // a watchlist entry.
+  const watchlist = await readWatchlist(currency);
   const tickers = collectWatchedTickers(watchlist, portfolio);
   if (tickers.length === 0) {
     console.log(`[finance-agent] No watchlist or positions for ${currency}. End of run.`);
@@ -219,10 +200,9 @@ async function collect(currency: Currency, today: string, deps: HeartbeatDeps, d
 
   // 2b'. Volume against the lots (ADR-0015), from portfolio.md alone: each lot names its ticker, so the
   // alerting path does not read the decision log. The checks that need the log run where it is read
-  // (the evaluation). Unlike them, the heartbeat never refuses the file for a
-  // mismatch: a typo in Lots must not switch off the stop alerts. It keeps watching the positions and
-  // says so loudly, in the log and in every digest while it lasts (they are not deduplicated). A Lots table
-  // that does not read is the same: the warning replaces the volume check (no lots to compare).
+  // (the evaluation). Unlike them, the heartbeat never refuses to run for a
+  // mismatch: it must not switch off the stop alerts. It keeps watching the positions and
+  // says so loudly, in the log and in every digest while it lasts (they are not deduplicated).
   // It goes after the stop detection and has no catch of its own: if the check itself throws, the crossed
   // stops are already in the digest that the run sends before failing, so a bug here cannot hide them.
   checkLots();

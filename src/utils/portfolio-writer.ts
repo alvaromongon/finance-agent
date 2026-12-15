@@ -1,4 +1,4 @@
-// How `portfolio.md` writes a number (ADR-0015). Pure: no I/O. Part of the storage layer: the view generated from the
+// How the `portfolio.md` view writes a number (ADR-0015). Pure: no I/O. Part of the storage layer: the view generated from the
 // store (`portfolio-json.ts`) is the only file written with it.
 import type { Currency } from "../types.js";
 

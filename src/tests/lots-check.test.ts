@@ -127,17 +127,6 @@ describe("lotsMismatches", () => {
     assert.match(message, /lot s is a decision of type exit in the decision log, not an entry/);
   });
 
-  it("reports the rows of Lots the reader skipped, with the file prefix", () => {
-    const p = {
-      ...portfolio([], []),
-      skippedLotRows: [{ message: 'Lots row 2 (XOM, x1): Origin "Sistema" is not sistema or propietario' }],
-    };
-    assert.deepEqual(volumeMismatches(p), [
-      'portfolio.md (USD): Lots row 2 (XOM, x1): Origin "Sistema" is not sistema or propietario',
-    ]);
-    assert.equal(lotsMismatches(p, []).length, 1);
-  });
-
   it("flags a lot whose entry was recorded in the other currency", () => {
     const [message] = lotsMismatches(portfolio([position("TCK", 5)], [lot("e", 5)]), [entry("e", "TCK", "EUR")]);
     assert.match(message, /e.*EUR.*USD/);
@@ -359,7 +348,7 @@ describe("lotsMismatches: the lots against their entries in the log (C3 of PR #5
   });
 });
 
-describe("volumeMismatches: Volume against the lots, from portfolio.md alone", () => {
+describe("volumeMismatches: Volume against the lots, from the portfolio alone", () => {
   it("is empty when every Volume is the sum of the Units of its lots, by the lots' own Ticker", () => {
     const p = portfolio([position("TCK", 15), position("OTH", 5)], [lot("a", 10), lot("b", 5), lot("c", 5, "OTH")]);
     assert.deepEqual(volumeMismatches(p), []);
@@ -377,49 +366,15 @@ describe("volumeMismatches: Volume against the lots, from portfolio.md alone", (
   });
 });
 
-describe("one unreadable Lots row reports only itself (#68)", () => {
-  const unreadable = {
-    message: 'Lots row 1 (TCK, a): Units "6x" is not a number; the row is skipped',
-    ticker: tk("TCK"),
-    entryId: "a",
-  };
-  const broken = (overrides: Partial<PortfolioSnapshot> = {}) => ({
-    ...portfolio([position("TCK", 10), position("OTH", 5)], [lot("c", 5, "OTH")]),
-    skippedLotRows: [unreadable],
-    ...overrides,
-  });
-  const log = [entry("a", "TCK"), entry("c", "OTH")];
-
-  it("gives the row, not the Volume of its ticker nor 'no lot' for its entry", () => {
-    const messages = lotsMismatches(broken(), log);
-    assert.deepEqual(messages, [`portfolio.md (USD): ${unreadable.message}`]);
-  });
-
-  it("finds the ticker through the log when the row's own Ticker cell does not read", () => {
-    const row = { message: "Lots row 1 (a): Ticker does not read; the row is skipped", entryId: "a" };
-    assert.deepEqual(lotsMismatches(broken({ skippedLotRows: [row] }), log), [`portfolio.md (USD): ${row.message}`]);
-  });
-
-  it("still reports the problems of the other tickers, in the same round", () => {
-    const messages = lotsMismatches(broken({ positions: [position("TCK", 10), position("OTH", 9)] }), log);
-    assert.equal(messages.length, 2, JSON.stringify(messages));
-    assert.match(messages[0], /Lots row 1/);
-    assert.match(messages[1], /OTH.*Volume 9.*5/);
-  });
-});
-
 describe("a ticker on several Positions rows is named up front (#68)", () => {
-  const rows = [
-    { ...position("TCK", 4), written: "tck" },
-    { ...position("TCK", 6), written: "TCK" },
-  ];
+  const rows = [position("TCK", 4), position("TCK", 6)];
 
-  it("names the ticker and both rows as written, even when the summed Volume matches the lots", () => {
+  it("names the ticker and the number of rows, even when the summed Volume matches the lots", () => {
     const p = portfolio(rows, [lot("a", 10)]);
     const messages = lotsMismatches(p, [entry("a", "TCK")]);
     assert.equal(messages.length, 1, JSON.stringify(messages));
-    assert.match(messages[0], /^portfolio\.md \(USD\): TCK is on 2 rows of "## USD — Positions" \(tck, TCK\)/);
-    assert.deepEqual(volumeMismatches(p), messages, "the heartbeat warns of it too, from portfolio.md alone");
+    assert.match(messages[0], /^portfolio\.md \(USD\): TCK is on 2 rows of "## USD — Positions"/);
+    assert.deepEqual(volumeMismatches(p), messages, "the heartbeat warns of it too, from the portfolio alone");
   });
 
   it("comes in the same round as the other lots messages", () => {

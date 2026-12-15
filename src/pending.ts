@@ -12,8 +12,8 @@ import { siloValue } from "./utils/sizing.js";
 import { recordDecision } from "./decision.js";
 import { dropStopProposals } from "./stop-proposals.js";
 import { readEscalationsToDo } from "./inbox-escalations.js";
-import { readPendingSignal, readWatchlistSkippingBadTickers } from "./vault-io.js";
-import { ignoringLots, readPortfolio } from "./portfolio-store.js";
+import { readPendingSignal, readWatchlist } from "./vault-io.js";
+import { readPortfolio } from "./portfolio-store.js";
 import { printable } from "./utils/printable.js";
 import type { Signal } from "./types.js";
 
@@ -39,24 +39,24 @@ export async function showPending(arg: string): Promise<void> {
 
 /**
  * Rebuilds the real Signal from the pending file's frontmatter + the current
- * vault state (watchlist.md, portfolio.md) — not from the state when the
+ * store (watchlist and portfolio) — not from the state when the
  * signal was detected, which may have changed.
  *
- * ADR-0007: The ticker may have no watchlist.md entry if the
+ * ADR-0007: The ticker may have no watchlist entry if the
  * signal came from an open position without an entry thesis — then `entry`
  * stays undefined and only the position needs to exist.
  */
 async function buildSignal(filename: string): Promise<Signal> {
   const { meta } = await readPendingSignal(filename);
   const [watchlist, portfolio] = await Promise.all([
-    readWatchlistSkippingBadTickers(meta.currency),
-    readPortfolio(meta.currency).then(ignoringLots),
+    readWatchlist(meta.currency),
+    readPortfolio(meta.currency).then((read) => read.portfolio),
   ]);
 
   const entry = watchlist.find((e) => e.ticker === meta.ticker);
   const position = portfolio.positions.find((p) => p.ticker === meta.ticker);
   if (!entry && !position) {
-    throw new Error(`${meta.ticker} is in neither watchlist.md nor portfolio.md (${meta.currency}) — cannot resolve`);
+    throw new Error(`${meta.ticker} is neither on the watchlist nor held (${meta.currency}) — cannot resolve`);
   }
 
   return {

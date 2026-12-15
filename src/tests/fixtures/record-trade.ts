@@ -5,7 +5,7 @@
 // VAULT_PROJECT_DIR is set, like the engine.
 import { benchmarkFields, buildDecision, type Decision, type DecisionOrigin } from "../../decisions.js";
 import { exactAmount, money } from "../../money.js";
-import { readPortfolio, readStoreIfAny, requireReadable, saveStore } from "../../portfolio-store.js";
+import { readPortfolio, readStoreIfAny, saveStore } from "../../portfolio-store.js";
 import { parseTicker } from "../../ticker.js";
 import type { Currency, Lot, Position } from "../../types.js";
 import { benchmarkOnDate, type PriceSource } from "../../utils/benchmark.js";
@@ -57,7 +57,7 @@ export async function recordTrade(raw: TradeInput, provider: PriceSource, today:
   const ticker = parseTicker(raw.ticker);
   const date = raw.date ?? today;
   const history = await readDecisionHistory();
-  const portfolio = requireReadable(await readPortfolio(raw.currency));
+  const { portfolio } = await readPortfolio(raw.currency);
   const common = {
     date,
     currency: raw.currency,

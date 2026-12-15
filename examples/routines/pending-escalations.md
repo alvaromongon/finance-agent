@@ -66,7 +66,7 @@ the system prompt in `<data-path>/routines/execution-analysis.md`.
   that id again once. If it is rejected a second time, leave it and go on with the next one. Do not
   create the log or the outbox entry yourself.
 - `pending:show` or `pending:list` fail: stop, commit nothing and report the error text.
-- A ticker is in neither `watchlist.md` nor the portfolio: the signal is stale. Leave it open and
+- A ticker is neither on the watchlist nor held: the signal is stale. Leave it open and
   report it.
 - `git pull --rebase` stops on a conflict (another run appended to the same file under `logs/`): run
   `git rebase --abort`, stop and report. Do not resolve it by hand. What this run did not push is not recorded.

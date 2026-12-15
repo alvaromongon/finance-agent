@@ -73,8 +73,6 @@ const digest = (over: Partial<HeartbeatDigest> = {}): HeartbeatDigest => ({
   minAtr: 2,
   breaches: [],
   lotsWarnings: [],
-  tickerWarnings: [],
-  unreadableCells: [],
   noStop: [],
   rejectedBatches: [],
   pendingEscalations: [],
@@ -189,26 +187,11 @@ describe("onlyNew / digestKeys", () => {
     assert.doesNotMatch(email.subject, /no cuadran/);
     assert.match(email.body, /## `portfolio\.md`: problema con los lotes/);
     const text = email.body.replace(/\s+/g, " ");
-    assert.match(
-      text,
-      /La tabla `Lots` no se puede leer, falta, o no concuerda con `Positions` o con el registro de decisiones\. El heartbeat sigue/,
-    );
+    assert.match(text, /Los lotes no concuerdan con `Positions` o con el registro de decisiones\. El heartbeat sigue/);
     assert.match(
       text,
       /Corrige los lotes con un lote de comandos en `inbox\/` \(un comando `correct` o `split`; `docs\/input-format\.md`\)\. Solo mientras no exista `state\/portfolio\.json` se corrige `Lots` a mano: cada `Volume` debe ser la suma de las `Units` de sus lotes y cada `Entry id` una entrada del registro/,
     );
-  });
-
-  it("an unreadable money cell has its own section and is never marked as sent (#86)", () => {
-    const unreadableCells = ['## USD — Cash: "Available cash" "1e307" is too large to count in cents (read as 0)'];
-    const withCells = digest({ unreadableCells });
-    const email = renderHeartbeatDigest(withCells)!;
-
-    assert.match(email.subject, /celda que no se puede contar/);
-    assert.match(email.body, /## `portfolio\.md`: celda que no se puede contar/);
-    assert.ok(email.body.includes(`- ${unreadableCells[0]}`));
-    assert.deepEqual(digestKeys(withCells), []);
-    assert.deepEqual(onlyNew(withCells, new Set()).unreadableCells, unreadableCells);
   });
 
   it("a position without a stop is named in every digest, with its silo, and is never marked as sent (#132)", () => {

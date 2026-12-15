@@ -37,7 +37,7 @@ import {
   appendDecisions,
   readRoutinePrompt,
   readRulesVersion,
-  readWatchlistSkippingBadTickers,
+  readWatchlist,
   readWatchlistAddedOn,
   archiveThesis,
   readAllWatchlistTickers,
@@ -55,7 +55,7 @@ import {
   type ScreeningCandidateMeta,
 } from "./vault-io.js";
 import { writeGeneratedFile } from "./file-io.js";
-import { ignoringLots, readPortfolio, readWatchlistView } from "./portfolio-store.js";
+import { readPortfolio, readWatchlistView } from "./portfolio-store.js";
 import { dropBatchOnce } from "./inbox-store.js";
 import { stopWatchingBatch, watchBatch } from "./utils/inbox-proposals.js";
 import type { ScreeningLogRow as ScreeningLogEntry } from "./utils/vault-parser.js";
@@ -306,10 +306,7 @@ async function applyMechanicalExits(
   portfolios: Record<Currency, PortfolioSnapshot>,
   today: string,
 ): Promise<WatchlistExit[]> {
-  const watchlist = [
-    ...(await readWatchlistSkippingBadTickers("EUR")),
-    ...(await readWatchlistSkippingBadTickers("USD")),
-  ];
+  const watchlist = [...(await readWatchlist("EUR")), ...(await readWatchlist("USD"))];
   const exits = mechanicalExits({
     watchlist,
     held: new Set(CURRENCIES.flatMap((c) => portfolios[c].positions.map((p) => p.ticker))),
@@ -371,8 +368,8 @@ export async function prepareScreening(
       readScreeningLog(),
       readRoutinePrompt("weekly-screening"),
       readWatchlistView(),
-      readPortfolio("EUR").then(ignoringLots),
-      readPortfolio("USD").then(ignoringLots),
+      readPortfolio("EUR").then((read) => read.portfolio),
+      readPortfolio("USD").then((read) => read.portfolio),
     ]);
   const portfolios: Record<Currency, PortfolioSnapshot> = { EUR: eurPortfolio, USD: usdPortfolio };
 

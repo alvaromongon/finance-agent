@@ -11,7 +11,7 @@ import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from "node:
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { entryContext, portfolioMd, watchlistMd } from "./fixtures/inbox.js";
-import { SYNCED_AT, writeState } from "./TestDoubles/state.js";
+import { SYNCED_AT, writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const batch = (...commands: string[]): string =>
   `schema_version: 1\ncommands:\n${commands.map((c) => `  - ${c.replace(/\n/g, "\n    ")}`).join("\n")}\n`;
@@ -78,14 +78,13 @@ describe("inbox:ingest", () => {
     // The store the batches are applied to: 1000.00 EUR and 500.00 USD, no positions.
     await writeState(dir(), portfolioMd(), { reconciled: null });
     // The file the rules of an entry read: what is bought below is on it, so only the setup is missing.
-    await writeFile(
-      dir("watchlist.md"),
+    await writeWatchlist(
+      dir(),
       watchlistMd([
         ["SAP.DE", "EUR"],
         ["KO", "USD"],
         ["DUST", "EUR"],
       ]),
-      "utf8",
     );
   });
 
@@ -1053,22 +1052,6 @@ describe("inbox:ingest", () => {
       const { lotsMismatches } = await import("../utils/lots-check.js");
       const { readDecisionHistory } = await import("../vault-io.js");
       assert.deepEqual(lotsMismatches((await store.readPortfolio("EUR")).portfolio, await readDecisionHistory()), []);
-    });
-
-    it("a missing watchlist.md is an empty watchlist: every ticker bought is flagged, nothing is refused", async () => {
-      await rm(dir("watchlist.md"));
-      await drop("a.yaml", batch(BUY(), STOP));
-      assert.equal((await inbox.ingestInbox()).exitCode, 0);
-      assert.deepEqual((await entries())[0].rule_violations, ["not_in_watchlist"]);
-      assert.deepEqual(JSON.parse(await storeText()).watchlist, []);
-    });
-
-    it("a watchlist.md that cannot be read stops the ingest, whatever the batch holds; check goes on without it (#140)", async () => {
-      await writeFile(dir("watchlist.md"), "---\nschema_version: 9\n---\n", "utf8");
-      await drop("a.yaml", batch("command: deposit\namount: 10 EUR"));
-      assert.equal((await inbox.checkInbox()).exitCode, 0, "check goes on: the rules of an entry change no verdict");
-      await assert.rejects(inbox.ingestInbox(), /watchlist\.md/);
-      assert.deepEqual(await ls("inbox"), ["a.yaml"], "nothing was moved or applied");
     });
   });
 
