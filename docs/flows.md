@@ -487,25 +487,27 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      commands before it left (a conversion refused leaves the cash of both silos unknown to the commands after it); it
      opens no lot and writes its `fx_conversion` line. A `deposit` into a currency with no silo creates it (an empty data
      repository starts from a deposit batch: [the `deposit` command](input-format.md#inboxyaml)); any other command on a
-     currency with no silo is refused, saying to deposit first. A `deposit` dated after the day of the run is refused. A `split` (a [corporate action](glossary.md#corporate-action))
-     scales every open lot of its ticker in every silo that holds it (units × new ÷ old, entry price and initial
-     stop ÷ new ÷ old) and the position with them, changes no cash and keeps the order of the lots, so a sale after it
-     sells the adjusted lots first in, first out; a split that would leave a whole number of units fractional, that is
-     dated before a lot of the ticker was bought, or that finds no lot, is refused, and one refused or unread leaves
-     the lots and the stop of its ticker unknown to the commands after it. It writes a `split` line per silo; the
-     entry line of a lot the batch itself opened stays as it was bought, and the lot is a split of it, which the lots
-     check and the evaluation already accept (R does not change). A `snapshot` (the broker's cash and positions of one
-     silo as of a date, #138) is compared with the state the commands before it left: the cash to the cent and the units
-     of each ticker either side holds (to the units tolerance). It changes no cash, position, lot or stop: it records on
-     the silo the date and each difference (what each side holds, and the size, the broker's less the engine's), because the
-     broker is the owner's fact but applying it silently would hide a trade missed or entered wrongly, which the owner
-     corrects with a command. It is refused for a silo the portfolio lacks, a date in the future, a ticker listed twice. It writes a `reconcile` line per difference (none when there is none).
-     3a. A batch of [corrections](glossary.md#correction) (`correct` commands, alone in the file) is not applied command by
-     command: the batches of `inbox/applied/` are applied again in order with each corrected record in place of the original, over the
-     silos and the watchlist as the store began (empty silos if it began empty), through the same runner and validation as the original commands, so every later sale and cash movement is judged against
-     it. If the replay refuses anywhere (an id that is not in the log, a later sale without lots, cash below zero) the whole
-     correction batch is rejected with that reason and nothing changes. Otherwise the store takes the rebuilt lots, cash and positions,
-     and the log gets a `correction` line per line that changes, each pointing at its original, which stays.
+     currency with no silo is refused, saying to deposit first. A `deposit` dated after the day of the run is refused.
+     A `split` (a [corporate action](glossary.md#corporate-action)) scales every open lot of its ticker in every silo that
+     holds it (units × new ÷ old, entry price and initial stop ÷ new ÷ old) and the position with them, changes no cash and
+     keeps the order of the lots, so a sale after it sells the adjusted lots first in, first out; a split that would leave
+     a whole number of units fractional, that is dated before a lot of the ticker was bought, or that finds no lot, is
+     refused, and one refused or unread leaves the lots and the stop of its ticker unknown to the commands after it. It
+     writes a `split` line per silo; the entry line of a lot the batch itself opened stays as it was bought, and the lot is
+     a split of it, which the lots check and the evaluation already accept (R does not change). A `snapshot` (the broker's
+     cash and positions of one silo as of a date, #138) is compared with the state the commands before it left: the cash to
+     the cent and the units of each ticker either side holds (to the units tolerance). It changes no cash, position, lot or
+     stop: it records on the silo the date and each difference (what each side holds, and the size, the broker's less the
+     engine's), because the broker is the owner's fact but applying it silently would hide a trade missed or entered
+     wrongly, which the owner corrects with a command. It is refused for a silo the portfolio lacks, a date in the future,
+     a ticker listed twice. It writes a `reconcile` line per difference (none when there is none). 3a. A batch of
+     [corrections](glossary.md#correction) (`correct` commands, alone in the file) is not applied command by command: the
+     batches of `inbox/applied/` are applied again in order with each corrected record in place of the original, over the
+     silos and the watchlist as the store began (empty silos if it began empty), through the same runner and validation as
+     the original commands, so every later sale and cash movement is judged against it. If the replay refuses anywhere (an
+     id that is not in the log, a later sale without lots, cash below zero) the whole correction batch is rejected with
+     that reason and nothing changes. Otherwise the store takes the rebuilt lots, cash and positions, and the log gets a
+     `correction` line per line that changes, each pointing at its original, which stays.
   4. Commit once: the store is written with the state the clean batches end with (a silo they changed is synced now),
      the batches applied whose files are not moved yet, the rejected batches the clean ones replaced or discarded and the pending escalations they closed (each
      with the hash of its file), the watchlist the `watch` and `stop_watching` commands left (a `watch` of a ticker that is on the
