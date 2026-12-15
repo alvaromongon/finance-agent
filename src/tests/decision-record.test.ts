@@ -14,7 +14,7 @@ import type { Decision } from "../decisions.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { lotsSection } from "./fixtures/lots.js";
 import { parseTicker as tk } from "../ticker.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const TODAY = "2026-09-14";
 
@@ -116,9 +116,9 @@ describe("decision:record (recordOwnerDecision)", () => {
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeFile(decisionsPath(), JSON.stringify(proposal) + "\n", "utf8");
     await writeState(vaultDir, PORTFOLIO_MD);
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
   });
 
   const adjustment = async (date = "2026-09-11") => {
@@ -209,6 +209,32 @@ describe("decision:record (recordOwnerDecision)", () => {
     const raw = await readFile(decisionsPath(), "utf8");
     assert.ok(raw.startsWith(`{"id":"roto"\n`), "the log is not rewritten");
     assert.equal(raw.trim().split("\n").length, 4);
+  });
+
+  it("a related_id that may be in an archive that cannot be read is refused naming DECISIONS_ARCHIVE_DIR", async () => {
+    const missing = join(vaultDir, "missing-archive");
+    const log = await readFile(decisionsPath(), "utf8");
+    const portfolio = await readFile(join(vaultDir, "state", "portfolio.json"), "utf8");
+    const previous = process.env.DECISIONS_ARCHIVE_DIR;
+    process.env.DECISIONS_ARCHIVE_DIR = missing;
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      await assert.rejects(
+        record({ type: "adjust_stop", ticker: "ADBE", currency: "USD", stop: 470, related_id: "archived-proposal" }),
+        (err: Error) => {
+          assert.match(err.message, /related_id archived-proposal does not exist in logs\/decisions\.jsonl/);
+          assert.ok(err.message.includes(`DECISIONS_ARCHIVE_DIR ${JSON.stringify(missing)}`));
+          assert.match(err.message, /the archive .* could not be read \(does not exist\)/);
+          return true;
+        },
+      );
+    } finally {
+      warn.mock.restore();
+      if (previous === undefined) delete process.env.DECISIONS_ARCHIVE_DIR;
+      else process.env.DECISIONS_ARCHIVE_DIR = previous;
+    }
+    assert.equal(await readFile(decisionsPath(), "utf8"), log);
+    assert.equal(await readFile(join(vaultDir, "state", "portfolio.json"), "utf8"), portfolio);
   });
 
   it("an invalid input or one with a nonexistent related_id does not touch the log", async () => {

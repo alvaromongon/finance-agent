@@ -175,7 +175,9 @@ export function correctedCommand(command: Command, fix: Correct): Command | { re
     const wrongSilo = sameSilo(command.currency);
     if (wrongSilo !== undefined) return wrongSilo;
     const loose = (["ticker", "date", "units", "price", "costs"] as const).find((f) => fix[f] !== undefined);
-    if (loose !== undefined) return { reason: `a ${command.kind} has only an "amount": "${loose}" does not apply` };
+    if (loose !== undefined) {
+      return { reason: `only the "amount" of a ${command.kind} can be corrected: "${loose}" does not apply` };
+    }
     return fix.amount === undefined ? command : { ...command, amount: fix.amount };
   }
   return { reason: `a ${command.kind} cannot be corrected: only a buy, a sale, a deposit or a withdrawal can` };

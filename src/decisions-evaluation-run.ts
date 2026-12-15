@@ -4,8 +4,8 @@
 // once. The provider is the configured one (MARKET_DATA_PROVIDER), so the
 // fixtures provider makes it work offline on examples/brain.
 import { createMarketDataProvider } from "./providers/factory.js";
-import { readDecisionHistory, readRulesVersion } from "./vault-io.js";
-import { readPortfolio, requireReadable } from "./portfolio-store.js";
+import { readDecisionHistoryAndSkipped, readRulesVersion } from "./vault-io.js";
+import { readPortfolio } from "./portfolio-store.js";
 import { closeOnOrBefore, historyRangeCovering, loadClosedBars } from "./utils/forward-returns.js";
 import { boardWarnings } from "./utils/decisions-evaluation-render.js";
 import { assertLotsMatch } from "./utils/lots-check.js";
@@ -23,10 +23,10 @@ const EUR_USD_TICKER = "EURUSD=X";
 export async function loadEvaluationReport(tag: string, now = new Date()): Promise<EvaluationReport> {
   const today = now.toISOString().slice(0, 10);
 
-  const [decisions, eur, usd, rulesVersion] = await Promise.all([
-    readDecisionHistory(),
-    readPortfolio("EUR").then(requireReadable),
-    readPortfolio("USD").then(requireReadable),
+  const [{ decisions, skipped }, eur, usd, rulesVersion] = await Promise.all([
+    readDecisionHistoryAndSkipped(),
+    readPortfolio("EUR").then((read) => read.portfolio),
+    readPortfolio("USD").then((read) => read.portfolio),
     readRulesVersion(),
   ]);
   const portfolios = { EUR: eur, USD: usd };
@@ -43,7 +43,15 @@ export async function loadEvaluationReport(tag: string, now = new Date()): Promi
   const bars = await loadClosedBars({ getHistorical: provider.getHistorical.bind(provider) }, symbols, range, now, tag);
   const eurUsd = closeOnOrBefore(bars.get(EUR_USD_TICKER) ?? [], today)?.close ?? null;
 
-  const report = buildEvaluationReport({ decisions, portfolios, bars, asOf: today, rulesVersion, eurUsd });
+  const report = buildEvaluationReport({
+    decisions,
+    skippedLines: skipped,
+    portfolios,
+    bars,
+    asOf: today,
+    rulesVersion,
+    eurUsd,
+  });
   for (const group of boardWarnings(report.board)) {
     for (const line of group.lines) console.warn(`${tag} ⚠ ${line}`);
   }

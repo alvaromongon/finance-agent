@@ -28,7 +28,7 @@ on:
         type: string
         default: "."
       email:
-        description: "Send emails. false = email off: nothing is sent, queued alerts and a pending screening run are left untouched (not re-sent later) and the run passes. true (default) requires smtp-user, alert-email-to and SMTP_PASS, or the run fails"
+        description: "Send emails. false = email off: nothing is sent or written, queued alerts and a pending screening run are left untouched and the run passes. true (default) requires smtp-user, alert-email-to and SMTP_PASS, or the run fails"
         required: false
         type: boolean
         default: true

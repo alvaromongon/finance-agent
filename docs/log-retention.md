@@ -24,23 +24,21 @@ repository holds none of them between runs. A file that lingers is work not done
 | `logs/decisions.jsonl`                                               | The [decision log](glossary.md#decision-log)                                                                                                                                | Everything: recording, the two-month rule, attribution, the heartbeat, the Monday briefing, the evaluation |
 | `logs/<date>-<ticker>.md`                                            | One Markdown log per analysed signal                                                                                                                                        | The re-analysis cooldown (latest of the ticker); the Monday briefing (last 30 days)                        |
 | `logs/<date>-monday-briefing.md`                                     | Weekly report                                                                                                                                                               | Nobody; the decision log holds its decisions                                                               |
-| Report files of the emails not sent (see below)                      | With email off, each message as a Markdown file                                                                                                                             | The Monday briefing, if the name starts with a date (last 30 days); otherwise nobody: you read them        |
+| `logs/emails/<timestamp>-<subject>.md`                               | With email off, each message not sent (see below)                                                                                                                           | Nobody: you read them                                                                                      |
 | `logs/decisions-evaluation.md`, `.svg`, `logs/screening-outcomes.md` | Reports, regenerated on each run: never archive them                                                                                                                        | The Monday briefing reads `decisions-evaluation.md`                                                        |
 
 Nothing deletes a `logs/pending/` file, and you must not delete one by hand: an escalation is open while its file exists and the store does not list it closed, so deleting an open one removes it from every digest with no command. Close it with a `resolve` batch in `inbox/` (see [input-format](input-format.md)); the file then stays as the record, grows with the other logs and is archived like them, only once closed (see _Archiving old logs_; `pending:list` prints the ones still open).
 
 ## Report files written when email is off
 
-With `MAIL_TRANSPORT=none` (`email: false` in the reusable workflows) nothing is sent. From
-[#33](https://github.com/alvaromongon/finance-agent/issues/33) on, each message the engine would
-have emailed (heartbeat digest, screening summary, Monday briefing summary, alerts) is written
-instead as one Markdown file under `logs/`, with its subject, body and source, named so that it
-sorts by date. They are for you to read in the data repository. Nothing deletes them, so they grow
-like the other Markdown logs and are archived the same way (next section). They are not write-only: the Monday briefing reads every `logs/<YYYY-MM-DD>*.md` of the last 30 days, apart
-from the files with `weekly-review` or `monday-briefing` in their name, as context for its
-summary. A report file whose name starts with a date is therefore read back for 30 days; one
-whose name does not is not (`src/monday-briefing.ts`). Until #33
-lands, the engine writes no such file and an email that is off is only logged.
+With `MAIL_TRANSPORT=none` (`email: false` in the reusable workflows) nothing is sent. Each
+message the engine would have emailed (heartbeat digest, screening summary, Monday briefing
+summary, alerts) is written instead as one Markdown file in `logs/emails/`, with its subject,
+source, creation time (UTC) and body. The name starts with that time, so the files sort by date.
+They are for you to read in the data repository: the engine never reads them back, and the Monday
+briefing does not read this folder. Nothing deletes them, so they grow like the other Markdown
+logs and are archived the same way (next section; list `logs/emails/*.md`). The email relay
+workflow with `email: false` sends and writes nothing.
 
 ## Archiving old logs
 
@@ -136,14 +134,15 @@ the engine. The engine warns on stderr when it is unset, missing, not a director
    ```
 
 3. Check the archive has the lines you expect, then remove them from the live file. The live file
-   is replaced only if the lines add up (live before = live after + archived), and a `jq` failure
-   on a malformed line stops before anything is touched:
+   is replaced only if the records add up (live before = live after + archived; records are counted,
+   so blank lines and a missing final newline do not matter), and a `jq` failure on a malformed line
+   stops before anything is touched:
 
    ```bash
-   BEFORE=$(wc -l < logs/decisions.jsonl) && ARCHIVED=$(wc -l < "$ARCHIVE") &&
+   BEFORE=$(jq -s length logs/decisions.jsonl) && ARCHIVED=$(jq -s length "$ARCHIVE") &&
      jq -c -s --arg from "$FROM" --arg to "$TO" --arg mode live "$PROGRAM" logs/decisions.jsonl > logs/decisions.jsonl.new &&
-     AFTER=$(wc -l < logs/decisions.jsonl.new) &&
-     { [ $((BEFORE)) -eq $((AFTER + ARCHIVED)) ] || { echo "line counts do not add up: live file NOT replaced" >&2; false; }; } &&
+     AFTER=$(jq -s length logs/decisions.jsonl.new) &&
+     { [ $((BEFORE)) -eq $((AFTER + ARCHIVED)) ] || { echo "record counts do not add up: live file NOT replaced" >&2; false; }; } &&
      mv logs/decisions.jsonl.new logs/decisions.jsonl
    ```
 
@@ -153,7 +152,8 @@ Repeating: the engine counts a decision present in both places once, by `id`, so
 archives are harmless to the reports. The procedure itself is safe to repeat: step 2 refuses to
 overwrite an existing archive (if step 3 failed and left the live file untouched, delete that
 archive file and start again), and a second run of step 3 finds nothing left to remove, so the
-line counts no longer add up and the live file is not replaced.
+record counts no longer add up and the live file is not replaced. A refusal can leave
+`logs/decisions.jsonl.new` behind: it is not read by the engine, delete it.
 
 ## Reading the archive back
 
@@ -164,10 +164,13 @@ the whole history), `npm run decisions:chart`, `npm run decision:record` and `np
 archived files in name order and then the live file. A line that does not validate is skipped with
 a warning naming the file and line.
 
-**Where it must be set.** Only where you want the full history: your `decisions:evaluate` and
-`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` do not need it (see
-above); they use it when it is there. **What is lost without it**: the evaluation measures the live
-file only, so trades closed in an archived quarter drop out of the SLIs, and the silo
+**Where it must be set.** Where you want the full history: your `decisions:evaluate` and
+`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` use it when it is
+there. `decision:record` needs it in one case only: an `adjust_stop` whose explicit `related_id` is an archived
+proposal is refused when the archive is not readable. `inbox:ingest` records a sale without it, except for a lot
+whose earlier exits are in an archive made with an earlier version of this program (see above).
+
+**What is lost without it**: the evaluation measures the live file only, so trades closed in an archived quarter drop out of the SLIs, and the silo
 reconstruction cannot see archived flows (it then warns about negative cash or oversold units, and
 the cutoff board says decisions are missing before a date). Nothing is written wrongly: the
 reports are regenerated on each run. The reusable workflows do not take the variable yet, so in
@@ -177,10 +180,14 @@ their CI the evaluation is of the live file until it does.
 
 - unset or empty: `[vault-io] NOTE: DECISIONS_ARCHIVE_DIR is not set ...`, one line per run,
   not per read. If you have never archived, it is expected: ignore it;
-- set but the directory does not exist, is not a directory, or cannot be read:
-  `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR "..." does not exist ...`; the live file is read alone;
+- set but the directory does not exist, is not a directory, or cannot be listed (permissions, a
+  dropped mount): `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR "..." <cause> ...`, where the cause is
+  `does not exist`, `is not a directory` or `cannot be read (<error>)`; the live file is read alone.
+  A `related_id` that is not in the live file is then refused naming `DECISIONS_ARCHIVE_DIR` and the
+  cause;
 - set but not absolute: `[vault-io] WARNING: ... is not an absolute path ...`; it is still read,
-  against the working directory, which is why it is not reliable.
+  against the working directory, which is why it is not reliable. If it cannot be listed there,
+  only the warning above is printed, and it says the path is relative.
 
 ## See also
 

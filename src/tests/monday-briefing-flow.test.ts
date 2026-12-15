@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import type { TechnicalsProvider } from "../utils/monday-briefing-helpers.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { lotsSection } from "./fixtures/lots.js";
-import { holdWatchlistInStore, writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -35,7 +35,7 @@ watchlist:
     name: Microsoft
     market: NASDAQ
     currency: USD
-    horizon: long
+    horizon: medium
     thesis: "Tesis de prueba con posición abierta."
 \`\`\`
 `;
@@ -150,6 +150,8 @@ const armedProvider = (base: TechnicalsProvider): TechnicalsProvider => ({
 
 describe("monday-briefing prepare/finalize", () => {
   let vaultDir: string;
+  /** `watchlist.md` as it is before each run. */
+  let watchlistView: string;
   let prepareBriefing: (
     provider?: TechnicalsProvider,
   ) => Promise<{ today: string; systemPrompt: string; userPrompt: string }>;
@@ -183,7 +185,8 @@ describe("monday-briefing prepare/finalize", () => {
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     await mkdir(join(vaultDir, "routines"), { recursive: true });
     await writeState(vaultDir, PORTFOLIO_MD);
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
+    watchlistView = await readFile(join(vaultDir, "watchlist.md"), "utf8");
     await writeFile(join(vaultDir, "routines", "monday-briefing.md"), SYSTEM_PROMPT_MD, "utf8");
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "0.2"\n---\n`, "utf8");
@@ -400,7 +403,7 @@ describe("monday-briefing prepare/finalize", () => {
 
         // XOM is proposed for retirement as a batch in inbox/ (the watchlist is the engine's state, #140); MSFT is
         // blocked by the guardrail (open position). The briefing edits no watchlist.
-        assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), WATCHLIST_MD);
+        assert.equal(await readFile(join(vaultDir, "watchlist.md"), "utf8"), watchlistView);
         const proposed = await readFile(join(vaultDir, "inbox", `${today}-briefing-retire.yaml`), "utf8");
         assert.match(proposed, /command: stop_watching\n\s+ticker: XOM\n/);
         assert.doesNotMatch(proposed, /MSFT/);
@@ -417,8 +420,28 @@ describe("monday-briefing prepare/finalize", () => {
       }
     });
 
+    it("the email body keeps its headings, lists and tables in HTML, and the report's raw HTML is inert (#72)", async () => {
+      const log = mock.method(console, "log", () => {});
+      const warn = mock.method(console, "warn", () => {});
+      let body: string | undefined;
+      try {
+        await finalizeBriefing(VALID_REPORT.replace("## 1.", "<img src=x>\n\n## 1."), fakeProvider);
+        // Without SMTP the email is dumped to the log: subject line, then the body.
+        body = log.mock.calls.map((c) => String(c.arguments[0])).find((line) => line.startsWith("\n=== "));
+      } finally {
+        log.mock.restore();
+        warn.mock.restore();
+      }
+      const { markdownToEmailHtml } = await import("../mailer.js");
+      const html = markdownToEmailHtml(body ?? "");
+
+      for (const tag of ["<h2>", "<li>", "<table>"]) assert.ok(html.includes(tag), tag);
+      assert.ok(html.includes("&lt;img src=x&gt;"));
+      assert.doesNotMatch(html, /<img/);
+    });
+
     it("with the watchlist in the store, finalize changes neither the store nor its views: it proposes the retirement (#140)", async () => {
-      await holdWatchlistInStore();
+      await writeFile(join(vaultDir, "portfolio.md"), "the view before the run\n", "utf8");
       const state = ["state/portfolio.json", "state/portfolio.last-readable.json", "watchlist.md", "portfolio.md"];
       const read = () => Promise.all(state.map((file) => readFile(join(vaultDir, file), "utf8")));
       const before = await read();

@@ -1,21 +1,25 @@
 // Reading/writing of the vault Markdown "brain".
 import { messages } from "./i18n/index.js";
-import { writeFile, readdir, mkdir, unlink, appendFile, stat } from "node:fs/promises";
+import { writeFile, readdir, mkdir, unlink, appendFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { config } from "./config.js";
 import { readConfiguration } from "./configuration.js";
-import { validateDecision, withCorrections, type Decision, type ScreeningSelection } from "./decisions.js";
+import {
+  validateDecision,
+  withCorrections,
+  type Decision,
+  type ScreeningSelection,
+  type SkippedLine,
+} from "./decisions.js";
 import { describeTicket } from "./utils/sizing.js";
 import { describeConviction } from "./utils/conviction.js";
 import { parseLastLog, type LastLog } from "./utils/cooldown.js";
 import {
   assertSchemaVersion,
-  extractYamlBlock,
   extractFrontmatter,
   isBlockedLog,
   parseScreeningLog,
   SCHEMA_VERSION,
-  parseWatchlistBlock,
 } from "./utils/vault-parser.js";
 import {
   ASSET_CLASSES,
@@ -50,7 +54,6 @@ import type { ScreeningLogRow as ScreeningLogEntry } from "./utils/vault-parser.
 import { readTextFile } from "./utils/fs-text.js";
 import { readWatchlistInStore } from "./portfolio-store.js";
 import { printable } from "./utils/printable.js";
-import { skippedWarner } from "./utils/warn-skipped.js";
 import { checkTicker, tickerFileStem, tickerSlug, type Ticker } from "./ticker.js";
 export type { ScreeningLogEntry };
 
@@ -69,33 +72,9 @@ export async function readRoutinePrompt(
 
 // ─── Watchlist ────────────────────────────────────────────────────────────────
 
-/** What the readers that skip a row they cannot read do with the reason, unless given another sink (ADR-0016). */
-const warnSkipped = skippedWarner("vault-io");
-
-/**
- * The watchlist of the given currency. With the engine's store it is the store's (#140: `watch` and `stop_watching`
- * change it, `watchlist.md` is only its view); while the store holds none it is `watchlist.md`, as before. An entry whose
- * ticker does not parse (of any currency) is skipped and reported to `onSkip` (a warning by default), and the rest keeps
- * working (ADR-0016).
- */
-export async function readWatchlistSkippingBadTickers(
-  currency: Currency,
-  onSkip: (message: string) => void = warnSkipped,
-): Promise<WatchlistEntry[]> {
-  return readWatchlistEntries(currency, onSkip);
-}
-
-async function readWatchlistEntries(currency: Currency, onSkip?: (message: string) => void): Promise<WatchlistEntry[]> {
-  return (await readAllWatchlistEntries(onSkip)).filter((e) => e.currency === currency);
-}
-
-/** The whole watchlist: the store's, or while it holds none the entries of `watchlist.md`. */
-async function readAllWatchlistEntries(onSkip?: (message: string) => void): Promise<WatchlistEntry[]> {
-  const inStore = await readWatchlistInStore();
-  if (inStore !== null) return inStore;
-  const raw = await readTextFile(join(projectDir(), "watchlist.md"));
-  assertSchemaVersion(raw, "watchlist.md");
-  return parseWatchlistBlock(extractYamlBlock(raw), onSkip);
+/** The watchlist of the given currency: the store's (#140: `watch` and `stop_watching` change it). */
+export async function readWatchlist(currency: Currency): Promise<WatchlistEntry[]> {
+  return (await readWatchlistInStore()).filter((e) => e.currency === currency);
 }
 
 // ─── Logs ─────────────────────────────────────────────────────────────────────
@@ -522,6 +501,10 @@ export async function readDecisions(): Promise<Decision[]> {
 
 /** The lines of the live log as they are in the file: the corrections (#139) are not applied. */
 async function readLiveLines(): Promise<Decision[]> {
+  return (await readLiveLog()).decisions;
+}
+
+async function readLiveLog(): Promise<DecisionLines> {
   return parseDecisionLines(await readTextFile(decisionsPath()).catch(() => ""), "logs/decisions.jsonl");
 }
 
@@ -537,26 +520,51 @@ const decisionArchiveDir = () => config.paths.decisionsArchiveDir();
  * sort is stable). `findRelatedProposal` takes the last of the same-date proposals, so this order decides
  * which proposal a trade cites.
  */
-export async function readDecisionHistory(archiveDir: string | undefined = decisionArchiveDir()): Promise<Decision[]> {
+export async function readDecisionHistory(
+  archiveDir: string | undefined = decisionArchiveDir(),
+  listDir: ListDir = readdir,
+): Promise<Decision[]> {
+  return (await readDecisionHistoryAndSkipped(archiveDir, listDir)).decisions;
+}
+
+/** How the archive directory is listed; injected by the tests for the errors a file system cannot be made to give. */
+type ListDir = (dir: string) => Promise<string[]>;
+
+/**
+ * `readDecisionHistory` with what it could not read: the lines it skipped, the archived quarters' first (for the reader
+ * that reports them), and the archive itself (for the reader that refuses what may be in it).
+ */
+export async function readDecisionHistoryAndSkipped(
+  archiveDir: string | undefined = decisionArchiveDir(),
+  listDir: ListDir = readdir,
+): Promise<DecisionHistory> {
   const archived: Decision[] = [];
+  const skipped: SkippedLine[] = [];
+  let unreadableArchive: DecisionHistory["unreadableArchive"];
   if (!archiveDir) noteArchiveDirUnset();
-  else if (await archiveDirReadable(archiveDir)) {
-    const files = (await readdir(archiveDir).catch(() => [] as string[]))
-      .filter((f) => /^decisions-.+\.jsonl$/.test(f))
-      .sort();
-    for (const file of files) {
-      archived.push(...parseDecisionLines(await readTextFile(join(archiveDir, file)), file));
+  else {
+    const listing = await listArchive(archiveDir, listDir);
+    if ("cause" in listing) unreadableArchive = { dir: archiveDir, cause: listing.cause };
+    else {
+      for (const file of listing.files.filter((f) => /^decisions-.+\.jsonl$/.test(f)).sort()) {
+        const quarter = parseDecisionLines(await readTextFile(join(archiveDir, file)), file);
+        archived.push(...quarter.decisions);
+        skipped.push(...quarter.skipped);
+      }
     }
   }
+  const live = await readLiveLog();
+  skipped.push(...live.skipped);
   const seen = new Set<string>();
   // The corrections (#139) are applied once the quarters are together: a correction can sit in another quarter than its line.
-  return withCorrections(
-    [...archived, ...(await readLiveLines())].filter((d) => {
+  const decisions = withCorrections(
+    [...archived, ...live.decisions].filter((d) => {
       if (seen.has(d.id)) return false;
       seen.add(d.id);
       return true;
     }),
   ).sort((a, b) => a.date.localeCompare(b.date));
+  return { decisions, skipped, unreadableArchive };
 }
 
 let archiveDirUnsetNoted = false;
@@ -580,46 +588,58 @@ function noteArchiveDirUnset(): void {
 }
 
 /**
- * Whether the archive directory can be read, warning on stderr when it cannot (a path that is not
- * absolute is still read, against the working directory, as before). Nothing else changes: the caller
- * carries on with the live log, and no exit code or output file depends on it.
+ * Lists the archive directory. When that fails, whatever the reason, it gives the cause and warns with it on stderr:
+ * the listing itself decides, since a directory can exist and still not be listed. A path that is not absolute is read
+ * against the working directory, and warned about. Nothing else changes: the caller carries on with the live log, and
+ * no exit code or output file depends on it.
  */
-async function archiveDirReadable(dir: string): Promise<boolean> {
-  const warn = (problem: string) =>
+async function listArchive(dir: string, listDir: ListDir): Promise<{ files: string[] } | { cause: string }> {
+  const name = `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)}`;
+  const relativeTo = `the working directory (${process.cwd()}), which differs between runs; set an absolute path`;
+  try {
+    const files = await listDir(dir);
+    if (!isAbsolute(dir)) {
+      console.warn(`${name} is not an absolute path: it is read against ${relativeTo} (see docs/log-retention.md)`);
+    }
+    return { files };
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    const cause =
+      code === "ENOENT" ? "does not exist" : code === "ENOTDIR" ? "is not a directory" : `cannot be read (${message})`;
+    const relative = isAbsolute(dir) ? "" : ` (a relative path, looked for under ${relativeTo})`;
     console.warn(
-      `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)} ${problem}; the archived quarters are not read, ` +
+      `${name} ${cause}${relative}; the archived quarters are not read, ` +
         "so the history is only the live log (see docs/log-retention.md)",
     );
-  if (!isAbsolute(dir)) {
-    console.warn(
-      `[vault-io] WARNING: DECISIONS_ARCHIVE_DIR ${JSON.stringify(dir)} is not an absolute path: it is read against ` +
-        `the working directory (${process.cwd()}), which differs between runs; set an absolute path (see docs/log-retention.md)`,
-    );
+    return { cause };
   }
-  try {
-    if ((await stat(dir)).isDirectory()) return true;
-    warn("is not a directory");
-  } catch (err) {
-    warn(
-      (err as NodeJS.ErrnoException).code === "ENOENT"
-        ? "does not exist"
-        : `cannot be read (${(err as Error).message})`,
-    );
-  }
-  return false;
 }
 
-function parseDecisionLines(raw: string, source: string): Decision[] {
+/** What is read of the log: its decisions, and the lines that are not one. */
+interface DecisionLines {
+  decisions: Decision[];
+  skipped: SkippedLine[];
+}
+
+/** The whole log, and the archive directory that is set but could not be listed, if that is the case. */
+interface DecisionHistory extends DecisionLines {
+  unreadableArchive?: { dir: string; cause: string };
+}
+
+function parseDecisionLines(raw: string, source: string): DecisionLines {
   const decisions: Decision[] = [];
+  const skipped: SkippedLine[] = [];
   raw.split("\n").forEach((line, i) => {
     if (line.trim() === "") return;
     try {
       decisions.push(validateDecision(JSON.parse(line)));
     } catch (err) {
-      console.warn(`[vault-io] ${source}, line ${i + 1} ignored: ${err instanceof Error ? err.message : String(err)}`);
+      const reason = err instanceof Error ? err.message : String(err);
+      console.warn(`[vault-io] ${source}, line ${i + 1} ignored: ${reason}`);
+      skipped.push({ file: source, line: i + 1, reason });
     }
   });
-  return decisions;
+  return { decisions, skipped };
 }
 
 /**
@@ -634,13 +654,13 @@ export async function readRulesVersion(): Promise<string> {
 
 // ─── Watchlist — writing ──────────────────────────────────────────────────────
 
-/** Reads all the tickers of the watchlist regardless of currency; an entry that does not parse is skipped with a warning (ADR-0016). */
+/** Reads all the tickers of the watchlist regardless of currency. */
 export async function readAllWatchlistTickers(): Promise<Ticker[]> {
-  return (await readAllWatchlistEntries(warnSkipped)).map((e) => e.ticker);
+  return (await readWatchlistInStore()).map((e) => e.ticker);
 }
 
 /**
- * Date each entry joined the watchlist: the `date` of its `watch` command or, for an entry seeded from `watchlist.md`,
+ * Date each entry joined the watchlist: the `date` of its `watch` command or, for an entry without one,
  * the `created` of its thesis (`thesis_link`). Without either, the entry is left out.
  */
 export async function readWatchlistAddedOn(entries: readonly WatchlistEntry[]): Promise<Map<string, string>> {
@@ -954,6 +974,23 @@ export async function deleteScreeningRunResults(): Promise<void> {
   );
 }
 
+// ─── Report files (email off) ─────────────────────────────────────
+//
+// With MAIL_TRANSPORT=none each message is kept as Markdown in logs/emails/,
+// for the owner to read in the data repository. A subfolder keeps them out of
+// the logs/ listing that the Monday briefing and the cooldown read.
+
+/** Writes a message that is not sent. Returns the path relative to the project directory (for logs). */
+export async function writeEmailReport(msg: Omit<OutboxMessage, "created">): Promise<string> {
+  const created = new Date().toISOString();
+  const filename = `${messageFileStem(msg.subject, created)}.md`;
+  const dir = join(projectDir(), "logs", "emails");
+  const content = [`# ${msg.subject}`, "", `- Source: ${msg.source}`, `- Created: ${created}`, "", msg.body, ""];
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, filename), content.join("\n"), "utf8");
+  return ["logs", "emails", filename].join("/"); // POSIX on purpose, as in writeOutboxMessage
+}
+
 // ─── Email outbox ("outbox" transport) ────────────────────────────
 //
 // Routines cloud environments cannot open SMTP (the egress proxy only tunnels
@@ -989,20 +1026,27 @@ function outboxFilePath(filename: string): string {
 }
 
 /**
- * Enqueues an email in logs/outbox/. The millisecond timestamp avoids
+ * File name of a message without its extension, `<YYYYMMDD>T<HHMMSS>-<mmm>Z-<slug>`. The millisecond timestamp avoids
  * realistic collisions and makes lexicographic order chronological.
- * Returns the path relative to the project directory (for logs).
  */
-export async function writeOutboxMessage(msg: Omit<OutboxMessage, "created">): Promise<string> {
-  const now = new Date().toISOString(); // 2026-07-18T12:34:56.789Z
-  const stamp = now.replace(/[-:]/g, "").replace(".", "-"); // 20260718T123456-789Z
+function messageFileStem(subject: string, created: string): string {
+  const stamp = created.replace(/[-:]/g, "").replace(".", "-"); // 20260718T123456-789Z
   const slug =
-    msg.subject
+    subject
       .toLowerCase()
       .replace(/[^a-z0-9.]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 60) || "email";
-  const filename = `${stamp}-${slug}.json`;
+  return `${stamp}-${slug}`;
+}
+
+/**
+ * Enqueues an email in logs/outbox/.
+ * Returns the path relative to the project directory (for logs).
+ */
+export async function writeOutboxMessage(msg: Omit<OutboxMessage, "created">): Promise<string> {
+  const now = new Date().toISOString(); // 2026-07-18T12:34:56.789Z
+  const filename = `${messageFileStem(msg.subject, now)}.json`;
 
   const message: OutboxMessage = { ...msg, created: now };
   await mkdir(outboxDir(), { recursive: true });

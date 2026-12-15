@@ -8,7 +8,13 @@
 //    Shared by index.ts ("api" backend) and pending.ts ("handoff" backend), so
 //    both produce exactly the same for the same Recommendation.
 // 2. `recordOwnerDecision` (`npm run decision:record`): the owner's stop adjustments, so nobody edits the JSONL by hand. Everything that moves the portfolio goes only through the inbox (ADR-0018, #152, #197).
-import { appendDecisions, readDecisionHistory, readDecisions, readRulesVersion, writeDecisionLog } from "./vault-io.js";
+import {
+  appendDecisions,
+  readDecisionHistoryAndSkipped,
+  readDecisions,
+  readRulesVersion,
+  writeDecisionLog,
+} from "./vault-io.js";
 import { blockCodes, evaluateRecommendation } from "./utils/sizing.js";
 import { sendAlert } from "./mailer.js";
 import { readCompanyLabel } from "./utils/company-names.js";
@@ -59,7 +65,8 @@ export async function recordDecision(
   // Before writing anything: without a rules version there is no recordable
   // decision, and a Markdown log without its line in the decision log would
   // mean measuring halfway.
-  const accountEnv = readAccountEnv();
+  // Read for a BUY only, and before writing anything: an invalid value stops nothing but the purchase it concerns.
+  const accountEnv = rec.action === "BUY" ? readAccountEnv() : undefined;
   const [rulesVersion, history] = await Promise.all([readRulesVersion(), readDecisions()]);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -131,7 +138,7 @@ export async function recordOwnerDecision(
   const input = validateOwnerInput(raw);
   // The whole history, not the live log: a proposal an adjustment cites may sit in an archived quarter, and
   // reading it once keeps a corrupt line to one warning.
-  const history = await readDecisionHistory();
+  const { decisions: history, unreadableArchive } = await readDecisionHistoryAndSkipped();
   const date = input.date ?? today;
   const [rulesVersion, benchmark] = await Promise.all([
     readRulesVersion(),
@@ -141,7 +148,11 @@ export async function recordOwnerDecision(
   const byId = (id: string | undefined) => (id ? history.find((d) => d.id === id) : undefined);
   const explicit = byId(input.related_id);
   if (input.related_id && !explicit) {
-    throw new Error(`related_id ${input.related_id} does not exist in logs/decisions.jsonl`);
+    const archive = unreadableArchive
+      ? `, and the archive in DECISIONS_ARCHIVE_DIR ${JSON.stringify(unreadableArchive.dir)} could not be read ` +
+        `(${unreadableArchive.cause})`
+      : "";
+    throw new Error(`related_id ${input.related_id} does not exist in logs/decisions.jsonl${archive}`);
   }
 
   const ticker = input.ticker!;

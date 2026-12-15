@@ -46,6 +46,16 @@ describe("example commit paths", () => {
     });
   }
 
+  it("every workflow that can run with email off commits logs/, where the unsent messages are written", async () => {
+    for (const name of ["heartbeat-eu", "heartbeat-us", "heartbeat-eu-handoff", "heartbeat-us-handoff"].concat(
+      "monday-briefing",
+      "screening",
+    )) {
+      const text = await readFile(join(EXAMPLES, "workflows", `${name}.yml`), "utf8");
+      assert.match(text, /^ {10}paths: (?:.* )?finance-agent\/logs\/(?: |$)/m, name);
+    }
+  });
+
   it("the Monday briefing drops the regenerated view before it pulls", async () => {
     const text = await readFile(join(EXAMPLES, "routines", "monday-briefing.md"), "utf8");
     assert.match(text, /git checkout -- \S*portfolio\.md[\s\S]*git pull --rebase/);

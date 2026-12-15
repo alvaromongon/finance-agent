@@ -55,7 +55,8 @@ const store = (): PortfolioStore => {
         },
       },
     },
-    accountEnv: "demo",
+    watchlist: [],
+    startingWatchlist: [],
     unmoved: [{ file: "2026-11-12.yaml", sha256: "ab".repeat(32), at: "2026-11-12T10:00:00.000Z" }],
     pendingDecisions: ['{"id":"x","amount":1e-8}'],
     resolvedRejections: [
@@ -131,7 +132,13 @@ describe("the store text", () => {
     } satisfies PortfolioStore;
     const read = decodeStore(encodeStore(only), "state/portfolio.json");
     assert.deepEqual(Object.keys(read.silos), ["EUR"]);
-    assert.equal(read.accountEnv, undefined);
+  });
+
+  it("reads an older store that holds an account_env, and no longer writes it", () => {
+    const older = JSON.stringify({ ...JSON.parse(encodeStore(store())), account_env: "demo" });
+    const read = decodeStore(older, "state/portfolio.json");
+    assert.deepEqual(read, store());
+    assert.doesNotMatch(encodeStore(read), /account_env/);
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the test edits a document of a shape it makes
@@ -232,7 +239,7 @@ describe("the store text", () => {
 describe("the Markdown view", () => {
   it("is generated from the store: cash, positions and lots per silo, in the number format of each silo", () => {
     const view = renderView(store());
-    assert.match(view, /^---\nschema_version: 2\nlast_manual_sync: 2026-10-01T00:00:00Z\naccount_env: demo\n---/);
+    assert.match(view, /^---\nschema_version: 2\nlast_manual_sync: 2026-10-01T00:00:00Z\n---/);
     assert.match(view, /do not edit it/);
     assert.match(view, /\| Available cash \| 1200,00 € \|/);
     assert.match(view, /\| Total cash \| 1300,00 € \|/);

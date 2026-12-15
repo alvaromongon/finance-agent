@@ -19,6 +19,8 @@ the system prompt in `<data-path>/routines/execution-analysis.md`.
    repository. `ENGINE_DIR`, `VAULT_PROJECT_DIR`, `MAIL_TRANSPORT=outbox`, `OUTPUT_LANGUAGE` and the
    reference tickers come from the routine environment. If one is missing, stop and report it: do
    not invent a value.
+3. Check that `$ENGINE_DIR/node_modules` exists. If it does not, the SessionStart hook could not install the engine:
+   stop and report it, and do not try to install it yourself.
 
 ## Steps
 
@@ -45,7 +47,8 @@ the system prompt in `<data-path>/routines/execution-analysis.md`.
           note: <one line: what you recorded, optional>
       ```
       A signal that cannot be recorded (stale ticker, rejected twice) is closed with
-      `outcome: discarded` only if the owner's instructions say so; otherwise leave it open.
+      `outcome: discarded` only if the owner's instructions say so; otherwise leave it open. The owner closes it with
+      that same batch (`docs/routine-runner.md`, _Signals the routine cannot resolve_).
 3. Commit and push what changed, only these paths (change the `finance-agent/` prefix to your
    data path). The routine never commits state: the inbox batch is applied by the next
    `inbox:ingest` run.
@@ -63,11 +66,15 @@ the system prompt in `<data-path>/routines/execution-analysis.md`.
   that id again once. If it is rejected a second time, leave it and go on with the next one. Do not
   create the log or the outbox entry yourself.
 - `pending:show` or `pending:list` fail: stop, commit nothing and report the error text.
-- A ticker is in neither `watchlist.md` nor the portfolio: the signal is stale. Leave it open and
+- A ticker is neither on the watchlist nor held: the signal is stale. Leave it open and
   report it.
+- `git pull --rebase` stops on a conflict (another run appended to the same file under `logs/`): run
+  `git rebase --abort`, stop and report. Do not resolve it by hand. What this run did not push is not recorded.
 - The push fails 3 times: stop and report. Never force-push.
 
 ## Final report
 
 List the ids recorded and the batches dropped, the ids left open with the reason, and whether the push succeeded.
+For each stale or twice-rejected id left open, include the `resolve` batch with `outcome: discarded` the owner can add to
+`inbox/` to give it up.
 Do not paste email bodies or secrets.

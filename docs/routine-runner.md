@@ -83,14 +83,18 @@ Add [`install-engine.sh`](../examples/routines/install-engine.sh) to your data r
 ```
 
 It clones the engine at `ENGINE_REF` into `ENGINE_DIR` and runs `npm ci`, so every session starts
-with the version you chose. Upgrading the engine means changing `ENGINE_REF`, as with the `engine-ref` of
+with the version you chose. `ENGINE_REF` must be a tag, and the environment's Node must satisfy the engine's `engines`.
+A failing SessionStart hook does not stop the session, so a failed install leaves no `node_modules` in `ENGINE_DIR` and
+the prompts stop and report when it is missing. Upgrading the engine means changing `ENGINE_REF`, as with the `engine-ref` of
 the workflow callers; keep both on the same tag.
 
 ## Committing to the default branch
 
 Routine sessions work on a session branch by default. The prompts tell the session to check out
 the default branch, commit only the paths each flow writes, and `git pull --rebase` before
-`git push`. Branch protection or rulesets on the default branch must allow the GitHub identity
+`git push`. The rebase does not settle every race: a heartbeat or another routine appends to the same files under
+`logs/`, so a concurrent commit can conflict. The prompts then run `git rebase --abort`, stop and report, and never
+force-push. What the session did not push is not recorded, and a later run does it again. Branch protection or rulesets on the default branch must allow the GitHub identity
 connected to the routine to push there (the routine settings have no option for it). Nothing
 reads a session branch: the next heartbeat, the email relay and the Monday briefing all look at
 the default branch.
@@ -112,8 +116,7 @@ watchlist proposals in `inbox/`, which `inbox:ingest` applies ([why](../README.m
    [`heartbeat-us-handoff.yml`](../examples/workflows/heartbeat-us-handoff.yml): one per silo you run in handoff mode,
    each in place of that silo's API caller. Both wake the same routine, with the same `ROUTINE_FIRE_URL` and
    `ROUTINE_TOKEN` secrets. The `wake-routine` job of each
-   checks out the branch tip, fires the routine only after the commit job pushed, and only if
-   `logs/pending/` holds files. The fire request follows
+   fires the routine only after the commit job pushed, and only for new escalations. The fire request follows
    [Trigger a routine](https://code.claude.com/docs/en/routines) (checked 2026-10-17). It is a
    research-preview feature, so the `anthropic-beta` header may change; recheck it from time to
    time. The `text` of the request reaches the session as untrusted informational data, and the
@@ -121,16 +124,30 @@ watchlist proposals in `inbox/`, which `inbox:ingest` applies ([why](../README.m
 4. Create the Monday briefing and weekly screening routines with a weekly schedule and the
    prompts in [`examples/routines/`](../examples/routines).
 
-A closed escalation keeps its file in `logs/pending/` as the record, so the `wake-routine` job of the example
-workflow, which checks only that `logs/pending/` holds a file, wakes the routine on every heartbeat once one exists;
-the routine then finds nothing open (`pending:list` prints `No pending signals.`) and stops. Making the wake
-condition read the open list is tracked apart from this guide.
-
-If the routine runs while a heartbeat is committing, the session's `git pull --rebase` handles the
-race; anything left pending is picked up by the next wake or the daily fallback. The pending item
+The `wake-routine` job of each example caller reads the run's patch and fires the routine only if the run added a file to
+`logs/pending/`. Files from earlier runs stay there as the record and do not wake it again. Anything left open is picked
+up by the next wake or the daily fallback. The pending item
 keeps the detection snapshot (strength, benchmark, setup, conviction and price), but entry,
 position, cash and silo value are rebuilt from the current watchlist and portfolio (`state/portfolio.json`) when
 it is resolved, so a late resolution mixes the day's signal with today's portfolio.
+
+## Signals the routine cannot resolve
+
+The routine leaves open a signal that is stale (its ticker is in neither the watchlist nor the portfolio) or whose answer
+was rejected twice, and reports it. It stays named in every digest, and each daily fallback run tries it again. To give it
+up, add a batch to `inbox/`, for example `inbox/2026-11-23-discard-xom.yaml`, and push it:
+
+```yaml
+schema_version: 1
+commands:
+  - command: resolve
+    id: 2026-11-20-xom # the file name in logs/pending/ without .md
+    outcome: discarded
+    note: stale
+```
+
+Do not delete or edit the file in `logs/pending/`: it is the record. If you want the routine to discard such signals
+itself, say so in your `routines/execution-analysis.md`.
 
 ## Switching modes
 

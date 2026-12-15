@@ -44,6 +44,12 @@ describe("demo against examples/brain", () => {
     assert.match(emails[0], /JNJ/);
   });
 
+  it("does not inherit the shell's ACCOUNT_ENV", async () => {
+    process.env.ACCOUNT_ENV = "demo";
+    await demo("USD");
+    assert.equal(process.env.ACCOUNT_ENV, "");
+  });
+
   it("leaves examples/brain untouched", async () => {
     const brain = join(import.meta.dirname, "..", "..", "examples", "brain");
     // The example starts from a deposit batch, not from a portfolio.md (#196); a demo run must leave nothing next to
@@ -56,7 +62,6 @@ describe("demo against examples/brain", () => {
       "screening-universe.md",
       "strategies",
       "tesis",
-      "watchlist.md",
     ]);
     assert.deepEqual(await readdir(join(brain, "inbox")), ["2026-09-01-start.yaml"]);
   });
@@ -66,12 +71,12 @@ describe("demo against examples/brain", () => {
     process.env.VAULT_PROJECT_DIR = (await demo("EUR")).dir;
     const io = await import("../vault-io.js");
     const store = await import("../portfolio-store.js");
-    const readSilo = async (currency: "EUR" | "USD") => store.requireReadable(await store.readPortfolio(currency));
+    const readSilo = async (currency: "EUR" | "USD") => (await store.readPortfolio(currency)).portfolio;
     for (const currency of ["EUR", "USD"] as const) {
       const portfolio = await readSilo(currency);
       assert.equal(portfolio.positions.length, 1);
       assert.equal(portfolio.lots.length, 1);
-      assert.equal((await io.readWatchlistSkippingBadTickers(currency)).length, 1);
+      assert.equal((await io.readWatchlist(currency)).length, 1);
     }
     const { assertLotsMatch } = await import("../utils/lots-check.js");
     const decisions = await io.readDecisionHistory();
@@ -83,7 +88,7 @@ describe("demo against examples/brain", () => {
     const universe = await readUniverse();
     assert.deepEqual([universe.eur.length, universe.usd.length], [2, 2]);
     assert.equal(await io.readRulesVersion(), "1.0");
-    const added = await io.readWatchlistAddedOn(await io.readWatchlistSkippingBadTickers("USD"));
+    const added = await io.readWatchlistAddedOn(await io.readWatchlist("USD"));
     assert.equal(added.get("JNJ"), "2026-09-01");
     const { assertSchemaVersion } = await import("../utils/vault-parser.js");
     for (const slug of ["airpa", "jnj"]) {

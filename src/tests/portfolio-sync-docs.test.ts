@@ -3,6 +3,8 @@
  * stale-portfolio warning points to ships with the example brain, every JSON
  * example in it is accepted by `decision:record`, every YAML batch in it is read by the
  * inbox, and the README links both.
+ *
+ * Prerequisites to run it: README.md › How to test.
  */
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -197,7 +199,7 @@ describe("log retention doc", () => {
   it("covers the report files written when email is off (#33) and says they archive like the Markdown logs", async () => {
     const doc = await read(RETENTION);
     assert.match(doc, /MAIL_TRANSPORT=none/);
-    assert.match(doc, /#33/);
+    assert.match(doc, /logs\/emails\//);
     assert.match(doc, /report files?/i);
   });
 
@@ -208,17 +210,14 @@ describe("log retention doc", () => {
     }
   });
 
-  it("says the Monday briefing reads back the dated logs of the last 30 days, report files included", async () => {
+  it("says the report files stay out of what the Monday briefing reads back", async () => {
     const doc = await read(RETENTION);
     const section = doc.slice(
       doc.indexOf("## Report files written when email is off"),
       doc.indexOf("## Archiving old logs"),
     );
-    assert.doesNotMatch(section, /nothing reads them back/);
-    assert.match(section, /Monday briefing reads/);
-    assert.match(section, /last 30 days/);
-    assert.match(section, /weekly-review/);
-    assert.doesNotMatch(doc, /\| Nobody: you read them/);
+    assert.match(section, /Monday\s+briefing\s+does\s+not\s+read/);
+    assert.doesNotMatch(doc, /Until\s+#33\s+lands/);
   });
 
   it("explains what stays live for an open lot, that inbox:ingest needs no archive, and what the evaluation loses", async () => {
@@ -413,6 +412,23 @@ describe("log retention: the documented archive commands", () => {
       "x7",
     ]);
   });
+
+  for (const [shapeOfLog, text] of [
+    ["with a blank line", [...LIVE.slice(0, 5), "", ...LIVE.slice(5)].join("\n") + "\n"],
+    ["without a final newline", LIVE.join("\n")],
+  ]) {
+    it(`step 3 counts records, so it accepts a log ${shapeOfLog}`, async () => {
+      const [vars, copy, prune] = archiveBlocks(await read(RETENTION));
+      const live = join(dir, "logs", "decisions.jsonl");
+      await writeFile(live, text);
+      assert.equal(run([vars, copy]).status, 0);
+      const out = run([vars, prune]);
+      assert.equal(out.status, 0, out.stderr);
+      const archived = await ids(join(archive, "decisions-2026-Q2.jsonl"));
+      assert.equal(archived.length + (await ids(live)).length, LIVE.length);
+      assert.deepEqual(await readdir(join(dir, "logs")), ["decisions.jsonl"]);
+    });
+  }
 
   it("fails on an empty or relative archive directory", async () => {
     const [vars, copy] = archiveBlocks(await read(RETENTION));

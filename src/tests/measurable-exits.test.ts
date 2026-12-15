@@ -23,7 +23,8 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { Decision } from "../decisions.js";
 import type { EvaluationReport } from "../utils/decisions-evaluation.js";
-import { writeState } from "./TestDoubles/state.js";
+import { writeState, writeWatchlist } from "./TestDoubles/state.js";
+import { cellNumber as readCell, sectionBody, sectionRows } from "./TestDoubles/portfolio-markdown.js";
 
 /** The clock of every scenario: the Monday after the last bar. */
 const NOW = new Date("2026-10-19T12:00:00Z");
@@ -121,47 +122,32 @@ describe("measurable exits: the five R tests of spec #27", () => {
   let loadEvaluationReport: (tag: string, now?: Date) => Promise<EvaluationReport>;
   let renderDecisionsEvaluation: (report: EvaluationReport) => string;
   let extractCutBoard: (md: string) => string | null;
-  let sectionBody: typeof import("../utils/vault-parser.js").sectionBody;
-  let sectionRange: typeof import("../utils/vault-parser.js").sectionRange;
-  let parseTableRows: typeof import("../utils/vault-parser.js").parseTableRows;
-  let parseMarkdownNumber: typeof import("../utils/parse.js").parseMarkdownNumber;
 
-  /**
-   * Rows of the `## USD — <section>` table keyed by column name, read the way the engine reads the
-   * vault: en dash and hyphen headings, CRLF, `---` rules and `:---:` separator rows included.
-   */
-  const usdTable = (md: string, section: "Positions" | "Lots"): Record<string, string>[] => {
-    const [header, ...rows] = parseTableRows(sectionBody(md, "USD", section));
-    return rows.map((cells) => Object.fromEntries(header.map((h, i) => [h, cells[i]])));
-  };
+  /** Rows of the `## USD — <section>` table of the view, keyed by column name. */
+  const usdTable = (md: string, section: "Positions" | "Lots") => sectionRows(md, "USD", section);
   const parseLots = (md: string) => usdTable(md, "Lots");
   const readPortfolioMd = () => readFile(join(vaultDir, "portfolio.md"), "utf8");
-  /** A number of a rendered cell, read the way the engine reads it (`105.00` and `105,00` are the same). */
+  /** A number of a rendered cell (`105.00` and `105,00` are the same). */
   const cellNumber = (cell: string | undefined): number => {
-    const n = parseMarkdownNumber(cell);
+    const n = readCell(cell ?? "");
     assert.notEqual(n, null, `the cell ${JSON.stringify(cell)} is not a number`);
     return n!;
   };
   /** `Volume` and `Avg price` of the USD position of `ticker`, parsed; `undefined` if it has no row. */
   const positionNumbers = (md: string, ticker: string): { volume: number; avgPrice: number } | undefined => {
     const row = positionRow(md, ticker);
-    return row ? { volume: cellNumber(row[1]), avgPrice: cellNumber(row[2]) } : undefined;
+    return row ? { volume: cellNumber(row.Volume), avgPrice: cellNumber(row["Avg price"]) } : undefined;
   };
   /** The USD lots as `[entry id, Units, Entry units]`, units parsed. */
   const lotUnits = (md: string): [string, number, number][] =>
     parseLots(md).map((l) => [l["Entry id"], cellNumber(l.Units), cellNumber(l["Entry units"])]);
-  /** The USD position row whose Ticker cell is `ticker` (not a row that merely mentions it), as its cells. */
-  const positionRow = (md: string, ticker: string): string[] | undefined => {
-    const [header, ...rows] = parseTableRows(sectionBody(md, "USD", "Positions"));
-    const col = header.indexOf("Ticker");
-    return rows.find((cells) => cells[col] === ticker);
-  };
+  /** The USD position row whose Ticker cell is `ticker` (not a row that merely mentions it). */
+  const positionRow = (md: string, ticker: string) => usdTable(md, "Positions").find((row) => row.Ticker === ticker);
   /** `md` with `from` replaced by `to` inside the USD Positions section only; fails if nothing changed. */
   const corruptPositions = (md: string, from: RegExp, to: string): string => {
-    const range = sectionRange(md, "USD", "Positions");
-    assert.ok(range, "the USD Positions section exists");
-    const corrupted =
-      md.slice(0, range.start) + md.slice(range.start, range.end).replace(from, to) + md.slice(range.end);
+    const body = sectionBody(md, "USD", "Positions");
+    assert.ok(body !== null, "the USD Positions section exists");
+    const corrupted = md.replace(body, body.replace(from, to));
     assert.notEqual(corrupted, md, `the corruption ${from} did not change the portfolio`);
     return corrupted;
   };
@@ -263,8 +249,6 @@ describe("measurable exits: the five R tests of spec #27", () => {
     };
     ({ loadEvaluationReport } = await import("../decisions-evaluation-run.js"));
     ({ renderDecisionsEvaluation, extractCutBoard } = await import("../utils/decisions-evaluation-render.js"));
-    ({ sectionBody, sectionRange, parseTableRows } = await import("../utils/vault-parser.js"));
-    ({ parseMarkdownNumber } = await import("../utils/parse.js"));
   });
 
   after(async () => {
@@ -280,8 +264,8 @@ describe("measurable exits: the five R tests of spec #27", () => {
     await mkdir(join(vaultDir, "strategies"), { recursive: true });
     await mkdir(archiveDir, { recursive: true });
     await writeFile(join(vaultDir, "strategies", "base.md"), `---\nversion: "1.0"\n---\n`, "utf8");
-    await writeFile(join(vaultDir, "watchlist.md"), WATCHLIST_MD, "utf8");
     await writeState(vaultDir, portfolioMd());
+    await writeWatchlist(vaultDir, WATCHLIST_MD);
   };
   beforeEach(resetVault);
 
@@ -344,6 +328,30 @@ describe("measurable exits: the five R tests of spec #27", () => {
       printed.some((l) => l.includes("OVR, lot ")),
       JSON.stringify(printed),
     );
+  });
+
+  it("#94: the report and the console list the lines skipped in the live log and in an archived quarter", async () => {
+    await entry(100, 10, 90, "2026-06-15");
+    await exit(120, 10, "2026-08-10");
+    const [, exitLine] = (await readFile(decisionsPath(), "utf8")).split("\n");
+    const broken = (fields: object) => JSON.stringify({ ...JSON.parse(exitLine), id: "broken", ...fields });
+    await writeFile(join(archiveDir, "decisions-2026-T1.jsonl"), `${broken({ ticker: "TC|K" })}\n`, "utf8");
+    await writeFile(decisionsPath(), `${await readFile(decisionsPath(), "utf8")}${broken({ pnl: 1e307 })}\n`, "utf8");
+    const warn = mock.method(console, "warn", () => {});
+
+    const report = await evaluate();
+
+    assertRs(tradeRs(report), [2]);
+    const board = extractCutBoard(renderDecisionsEvaluation(report))!;
+    const printed = warn.mock.calls.map((c) => String(c.arguments[0]));
+    for (const [at, reason] of [
+      ["decisions-2026-T1.jsonl, line 1: ", "TC|K"],
+      ["logs/decisions.jsonl, line 3: ", "too large to count in cents"],
+    ]) {
+      const listed = (lines: string[]) => lines.some((l) => l.includes(at) && l.includes(reason));
+      assert.ok(listed(board.split("\n")), `the report lists ${at}${reason}:\n${board}`);
+      assert.ok(listed(printed.filter((l) => l.startsWith("[test] ⚠"))), `the run prints ${at}${reason}`);
+    }
   });
 
   it("R2b: a lot that is only partly sold is open, not a closed trade", async () => {

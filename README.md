@@ -27,7 +27,7 @@ ticket already computed. **It never places orders**: you decide and execute at y
 
 - **SLO**: the quality of its proposals against what actually happened, executed or not, with confidence bounds ([SLO](#slo)). Operational cost: at most one Claude call per escalated signal.
 - **Terms** such as R, plan R, silo or setup are defined in the [glossary](docs/glossary.md).
-- **Quality**: an offline unit and component test suite (`npm test`), line coverage ≥ 80% enforced in CI (97.4% measured), type-checked lint, CodeQL, Dependabot, dependency audit, and a pre-push hook that runs the same checks ([Quality gates](#quality-gates)).
+- **Quality**: tests ([How to test](#how-to-test)); CI runs the checks of `npm run check`, line coverage ≥ 80% included, plus CodeQL, Dependabot and a dependency audit, and a pre-push hook runs the local ones ([Quality gates](#quality-gates)).
 
 ## Requirements
 
@@ -61,8 +61,8 @@ Every variable is documented in [`.env.example`](.env.example). Copy it to `.env
 In GitHub Actions they come from repository variables and secrets.
 
 1. **Data directory.** Copy [`examples/brain/`](examples/brain) to your own repository and set `VAULT_PROJECT_DIR` to it. Fill in:
-   - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#stateportfoliojson)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
-   - `watchlist.md`, the [watchlist](docs/glossary.md#watchlist) you start from: the first `npm run inbox:ingest` seeds the store with it, and from then on the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too) and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#the-watchlist-in-the-store));
+   - `inbox/`, where your starting portfolio is a batch of commands, as [`examples/brain/inbox/2026-09-01-start.yaml`](examples/brain/inbox/2026-09-01-start.yaml) is (the demo starts from it): the first `deposit` of a currency creates that silo, so you need no `portfolio.md`, and `npm run inbox:ingest` makes the engine's own store from it (`state/portfolio.json`), kept in sync with your broker ([Portfolio sync](examples/brain/routines/portfolio-sync.md); the [deposit command](docs/input-format.md#inboxyaml)). Every buy and sale is told with a batch of commands in `inbox/` (the only way a trade is recorded), a currency conversion with a `convert` command, a split with a `split` command, a stop change with a `set_stop` command (the engine drops its own stop proposals there too, [below](#the-engines-stop-proposals)), a deposit or a withdrawal with a `deposit` or `withdrawal` command, and `portfolio.md` is a view the engine generates, overwritten at each change ([format](docs/input-format.md#portfoliomd)). A batch the engine rejects is never forgotten: it stays in `inbox/rejected/` and is named in every heartbeat digest until a later batch replaces it (`replaces:`) or discards it (`discard`);
+   - your [watchlist](docs/glossary.md#watchlist), which starts with `watch` commands in a batch, as in the example above: the watchlist is engine state, changed with `watch` and `stop_watching` commands in `inbox/` (the weekly screening and the Monday briefing drop theirs there too), and `watchlist.md` is a view the engine generates ([format](docs/input-format.md#watchlistmd));
    - `screening-universe.md` and the theses, which you keep editing by hand.
    - The configuration files (`strategies/base.md`, `portfolio-policy.md`, `screening-universe.md` and the `routines/` prompts) are validated each time a run reads them: the engine keeps the last valid version in `state/config/`, runs on it while a file you edited does not validate, and says so in every heartbeat digest and in the Monday briefing email ([the files](docs/input-format.md#configuration-files), [last valid configuration](docs/glossary.md#last-valid-configuration)).
 
@@ -74,7 +74,7 @@ In GitHub Actions they come from repository variables and secrets.
    - or `handoff`, to leave the reasoning to a Claude Code session ([below](#reasoner-api-or-handoff)).
 4. **Email.**
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `ALERT_EMAIL_TO`. Without them, a local run prints emails to the log; the reusable workflows fail instead, so a lost alert never goes unnoticed.
-   - To run without email, set `MAIL_TRANSPORT=none`: nothing is sent and the run passes. In the reusable workflows, pass `email: false` (default `true`) and omit `smtp-user`, `alert-email-to` and `SMTP_PASS`. With email on and no SMTP settings, every entry point fails at startup. In `email-relay.yml`, `email: false` also skips the screening summary: queued alerts and a pending screening run stay untouched and are not re-sent later.
+   - To run without email, set `MAIL_TRANSPORT=none`: nothing is sent, each message is written as a Markdown file in `logs/emails/` ([Log retention](docs/log-retention.md#report-files-written-when-email-is-off)) and the run passes. In the reusable workflows, pass `email: false` (default `true`) and omit `smtp-user`, `alert-email-to` and `SMTP_PASS`. With email on and no SMTP settings, every entry point fails at startup. In `email-relay.yml`, `email: false` also skips the screening summary: queued alerts and a pending screening run stay untouched, and no report file is written for them.
    - From an environment that can't open SMTP, use `MAIL_TRANSPORT=outbox` and run the relay ([ADR-0005](docs/decisions/0005-email-outbox-and-relay.md)).
 5. **Output language.** `OUTPUT_LANGUAGE=en` (default) or `es` for emails, reports and notes. The input format stays in English.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:
@@ -273,6 +273,9 @@ npm run test:coverage  # with coverage; fails below 80% of lines
 npm run check          # the full local gate: typecheck, lint, format, tests with coverage
 ```
 
+Besides the [requirements](#requirements), `npm test` needs `bash` and `jq` on the `PATH`: some tests run
+the shell scripts and the documented commands.
+
 Tests never call Yahoo Finance, Anthropic or SMTP. Shared test data and bar builders live in
 `src/tests/fixtures/`.
 
@@ -305,14 +308,12 @@ Code, comments and docs are in English.
 ```mermaid
 flowchart LR
   subgraph data["Your data repository (brain)"]
-    P[portfolio.md]
-    W[watchlist.md]
+    P[(state/portfolio.json)]
     U[screening-universe.md]
     L[(logs/decisions.jsonl)]
   end
   Y[Yahoo Finance] --> H
-  P --> H
-  W --> H["Heartbeat: signals, setups, eligibility, sizing (no LLM)"]
+  P -- "portfolio and watchlist" --> H["Heartbeat: signals, setups, eligibility, sizing (no LLM)"]
   H -- "buyable setups and risk triggers only" --> C{{"Claude (api or handoff)"}}
   C --> V[Validate the ticket]
   H -- "blocked and armed setups" --> L

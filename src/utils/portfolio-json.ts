@@ -4,11 +4,11 @@
 //
 // - `encodeStore` / `decodeStore`: the JSON text and the strict reader of it. Numbers are plain decimal text
 //   (never an exponent, so nothing reads `1e-8` differently); every amount of money carries its currency.
-// - `renderView`: the Markdown view, in the tables the old reader reads, so the two stay one format.
+// - `renderView`: the Markdown view, one table per part of a silo.
 // - `withPrices`: the silo with the given prices over its positions (the last prices, `utils/price-telemetry.ts`).
 // - The watchlist (#140) is part of the store too: `watchlist` (the entries) and `starting_watchlist` (the entries the
-//   store began with, from `watchlist.md`, what a correction and the repair replay the `watch` and `stop_watching`
-//   commands over). `renderWatchlistView` is `watchlist.md`, generated from it.
+//   store began with, what a correction and the repair replay the `watch` and `stop_watching` commands over).
+//   `renderWatchlistView` is `watchlist.md`, generated from it.
 import { asNumber, canCountInCents, money, type Money } from "../money.js";
 import { checkTicker, type Ticker } from "../ticker.js";
 import yaml from "js-yaml";
@@ -81,11 +81,6 @@ export interface ClosedEscalationRecord {
 /** The whole store: each silo the portfolio has, the account kind and the batches applied. */
 export interface PortfolioStore {
   silos: { readonly [C in Currency]?: PortfolioSnapshot<C> };
-  /**
-   * What a store began with (`real` | `paper`, or the old `demo`), kept and written to the view's frontmatter. No flow reads
-   * it: the account's environment is the variable `ACCOUNT_ENV` (#143).
-   */
-  accountEnv?: string;
   /** The batches applied whose files are still in `inbox/`: a file seen again with the same hash was applied already. */
   unmoved: AppliedBatch[];
   /**
@@ -99,16 +94,16 @@ export interface PortfolioStore {
   /** The pending escalations that were closed, see `ClosedEscalationRecord`. */
   closedEscalations: ClosedEscalationRecord[];
   /**
-   * The silos as the store began, from `portfolio.md` (#139): what the batches in `inbox/applied/` are replayed over by a
+   * The silos as the store began (#139): what the batches in `inbox/applied/` are replayed over by a
    * correction and by the repair. Absent in a store that began empty.
    */
   starting?: { readonly [C in Currency]?: PortfolioSnapshot<C> };
   /**
-   * The watchlist (#140): what `watch` and `stop_watching` change and every flow reads. Absent while the state is still
-   * the old `watchlist.md`; the first `inbox:ingest` after that seeds it from the file. A ticker is on it once.
+   * The watchlist (#140): what `watch` and `stop_watching` change and every flow reads. A ticker is on it once. A store
+   * that was read always has it, empty when the file says nothing.
    */
   watchlist?: WatchlistEntry[];
-  /** The watchlist as the store began, from `watchlist.md`: present exactly when `watchlist` is (`starting` is for the silos). */
+  /** The watchlist as the store began: present exactly when `watchlist` is (`starting` is for the silos). */
   startingWatchlist?: WatchlistEntry[];
 }
 
@@ -205,7 +200,6 @@ export function encodeStore(store: PortfolioStore): string {
   const silos = encodeSilos(store.silos);
   const document = {
     schema_version: STORE_VERSION,
-    ...(store.accountEnv !== undefined ? { account_env: store.accountEnv } : {}),
     unmoved_batches: store.unmoved,
     pending_decisions: store.pendingDecisions,
     resolved_rejections: store.resolvedRejections.map((r) => ({
@@ -467,16 +461,13 @@ export function decodeStore(text: string, where: string): PortfolioStore {
   });
   return {
     silos,
-    ...(doc.account_env !== undefined ? { accountEnv: string(doc.account_env, "account_env") } : {}),
     unmoved,
     pendingDecisions,
     resolvedRejections,
     closedEscalations,
     ...(doc.starting_silos !== undefined ? { starting: readSilos(doc.starting_silos, "starting_silos") } : {}),
-    ...(doc.watchlist !== undefined ? { watchlist: readWatchlist(doc.watchlist, "watchlist") } : {}),
-    ...(doc.starting_watchlist !== undefined
-      ? { startingWatchlist: readWatchlist(doc.starting_watchlist, "starting_watchlist") }
-      : {}),
+    watchlist: readWatchlist(doc.watchlist ?? [], "watchlist"),
+    startingWatchlist: readWatchlist(doc.starting_watchlist ?? [], "starting_watchlist"),
   };
 }
 
@@ -518,7 +509,6 @@ export function renderView(store: PortfolioStore): string {
     "---",
     "schema_version: 2",
     `last_manual_sync: ${syncs.at(-1) ?? new Date(0).toISOString()}`,
-    ...(store.accountEnv !== undefined ? [`account_env: ${store.accountEnv}`] : []),
     "---",
     "",
     "# Portfolio",
@@ -583,9 +573,8 @@ export function renderView(store: PortfolioStore): string {
 }
 
 /**
- * `watchlist.md` as the engine generates it from the store: the first ```yaml block of the file of the old format
- * (`schema_version: 1`), in the order of the list, with a note that it is generated. Nothing reads it as a source while
- * the store holds the watchlist; it is for the owner's notes app.
+ * `watchlist.md` as the engine generates it from the store: a ```yaml block (`schema_version: 1`) in the order of the
+ * list, with a note that it is generated. Nothing reads it; it is for the owner's notes app.
  */
 export function renderWatchlistView(store: PortfolioStore): string {
   const entries = (store.watchlist ?? []).map((e) => ({

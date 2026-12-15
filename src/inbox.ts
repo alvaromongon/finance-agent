@@ -4,7 +4,7 @@
 import { openEscalationsOf } from "./inbox-escalations.js";
 import { awaitingOf, sha256 } from "./inbox-rejected.js";
 import { moveBatch, readApplied, readInbox, readRejected } from "./inbox-store.js";
-import { readStoreIfAny, saveStore, emptyStore, withWatchlist, type PortfolioStore } from "./portfolio-store.js";
+import { readStoreIfAny, saveStore, emptyStore, type PortfolioStore } from "./portfolio-store.js";
 import { appendDecisions, readDecisionHistory, readPendingEscalations, readRulesVersion } from "./vault-io.js";
 import { config } from "./config.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
@@ -145,15 +145,12 @@ async function readLedger(waiting: readonly InboxFile[]): Promise<{ ledger?: Led
  */
 async function plan(
   all: InboxFile[],
-  stored: PortfolioStore,
+  store: PortfolioStore,
   mustKnowRules: boolean,
   now: Date,
   atrSource?: PriceSource,
 ): Promise<Plan> {
-  // The watchlist is part of the state: a store that holds none is seeded from `watchlist.md` for this run (#140), and a
-  // file that cannot be read refuses an `ingest` (the list is not guessed); `check` goes on with an empty one.
-  const [store, history, rulesVersion, { batches: rejected, problems: rejectedProblems }, pending] = await Promise.all([
-    withWatchlist(stored, mustKnowRules),
+  const [history, rulesVersion, { batches: rejected, problems: rejectedProblems }, pending] = await Promise.all([
     readDecisionHistory(),
     readRulesVersion().catch((err) => {
       if (mustKnowRules) throw err;

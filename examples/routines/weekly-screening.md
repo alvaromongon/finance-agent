@@ -17,6 +17,8 @@ in `$ENGINE_DIR` by the SessionStart hook. The system prompt is
    repository. The environment must define `ENGINE_DIR`, `VAULT_PROJECT_DIR`,
    `MAIL_TRANSPORT=outbox`, `OUTPUT_LANGUAGE` and the reference tickers. If one is missing, stop
    and report it.
+3. Check that `$ENGINE_DIR/node_modules` exists. If it does not, the SessionStart hook could not install the engine:
+   stop and report it, and do not try to install it yourself.
 
 ## Steps
 
@@ -52,6 +54,8 @@ in `$ENGINE_DIR` by the SessionStart hook. The system prompt is
 - `screening:resolve` rejects the JSON (it prints the validation error, for example a forbidden
   `conviction` field): fix it and resolve that file again once. If it fails a second time, leave
   the file and go on with the next candidate.
+- `git pull --rebase` stops on a conflict (another run appended to the same file under `logs/`): run
+  `git rebase --abort`, stop and report. Do not resolve it by hand. What this run did not push is not recorded.
 - The push fails 3 times: stop and report. Never force-push.
 
 ## Final report

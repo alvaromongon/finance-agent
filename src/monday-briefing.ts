@@ -37,11 +37,11 @@ import {
   readDecisions,
   readRoutinePrompt,
   readRulesVersion,
-  readWatchlistSkippingBadTickers,
+  readWatchlist,
   archiveThesis,
 } from "./vault-io.js";
 import { listFolder, readTextOrEmpty, writeGeneratedFile } from "./file-io.js";
-import { ignoringLots, readPortfolio, readPortfolioView, readWatchlistView, recordPrices } from "./portfolio-store.js";
+import { readPortfolio, readPortfolioView, readWatchlistView, recordPrices } from "./portfolio-store.js";
 import { dropBatchOnce } from "./inbox-store.js";
 import { stopWatchingBatch } from "./utils/inbox-proposals.js";
 import { dropStopProposals } from "./stop-proposals.js";
@@ -120,13 +120,10 @@ export async function prepareBriefing(
   // Cash and positions/watchlist of both silos (portfolio.md/watchlist.md are
   // single files with EUR/USD sections, but vault-io exposes them per currency).
   const [initialEur, initialUsd] = await Promise.all([
-    readPortfolio("EUR").then(ignoringLots),
-    readPortfolio("USD").then(ignoringLots),
+    readPortfolio("EUR").then((read) => read.portfolio),
+    readPortfolio("USD").then((read) => read.portfolio),
   ]);
-  const [eurWatchlist, usdWatchlist] = await Promise.all([
-    readWatchlistSkippingBadTickers("EUR"),
-    readWatchlistSkippingBadTickers("USD"),
-  ]);
+  const [eurWatchlist, usdWatchlist] = await Promise.all([readWatchlist("EUR"), readWatchlist("USD")]);
 
   const allTickers = [
     ...new Set([
@@ -152,8 +149,8 @@ export async function prepareBriefing(
   // and the USD buffer must all describe the same state.
   const portfolioMd = await readPortfolioView();
   const [eurPortfolio, usdPortfolio] = await Promise.all([
-    readPortfolio("EUR").then(ignoringLots),
-    readPortfolio("USD").then(ignoringLots),
+    readPortfolio("EUR").then((read) => read.portfolio),
+    readPortfolio("USD").then((read) => read.portfolio),
   ]);
 
   console.error(`[monday-briefing] Computing technicals for ${allTickers.length} assets...`);
@@ -318,10 +315,10 @@ export async function finalizeBriefing(
   const configurationProblems = await resolveBriefingConfiguration();
 
   const [eurPortfolio, usdPortfolio, eurWatchlist, usdWatchlist, rulesVersion, history] = await Promise.all([
-    readPortfolio("EUR").then(ignoringLots),
-    readPortfolio("USD").then(ignoringLots),
-    readWatchlistSkippingBadTickers("EUR"),
-    readWatchlistSkippingBadTickers("USD"),
+    readPortfolio("EUR").then((read) => read.portfolio),
+    readPortfolio("USD").then((read) => read.portfolio),
+    readWatchlist("EUR"),
+    readWatchlist("USD"),
     readRulesVersion(),
     readDecisions(),
   ]);

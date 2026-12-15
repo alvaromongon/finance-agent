@@ -12,6 +12,7 @@ import {
   type Decision,
   type DecisionOrigin,
   type DecisionType,
+  type SkippedLine,
 } from "../decisions.js";
 import type { HistoricalBar } from "../providers/types.js";
 import { CONVICTIONS, CURRENCIES } from "../types.js";
@@ -694,6 +695,8 @@ function compareVersions(a: string, b: string): number {
  * run prints the same words to the console. The silo reconstruction warnings are data too, held only here.
  */
 export type BoardWarning =
+  /** Lines of the log that do not validate: what they say is not measured. */
+  | { kind: "skippedLines"; lines: readonly SkippedLine[] }
   | { kind: "reconstruction"; warnings: SiloWarning[] }
   /** The counter started before the earliest decision loaded: part of the log (an archive) was not read. */
   | { kind: "decisionsMissing"; before: string }
@@ -809,6 +812,8 @@ export function barsFrom(
 
 export interface EvaluationInput {
   decisions: readonly Decision[];
+  /** Lines of the log that could not be read. */
+  skippedLines?: readonly SkippedLine[];
   /** Today's state of each silo per portfolio.md. */
   portfolios: Record<Currency, PortfolioSnapshot>;
   bars: ReadonlyMap<string, HistoricalBar[]>;
@@ -862,6 +867,7 @@ export function buildCutBoard(
 
   const siloWarnings = measurements.flatMap((x) => x.warnings);
   const warnings: BoardWarning[] = [];
+  if (input.skippedLines?.length) warnings.push({ kind: "skippedLines", lines: input.skippedLines });
   const earliest = earliestDecisionDate(input.decisions);
   if (start != null && earliest != null && start < earliest)
     warnings.push({ kind: "decisionsMissing", before: earliest });
