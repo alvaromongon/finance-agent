@@ -2,6 +2,8 @@
 # Local quality gate: the same checks as CI (.github/workflows/ci.yml).
 # Enabled by `npm ci`/`npm install` through the `prepare` script.
 set -e
+cd "$(git rev-parse --show-toplevel)"
+python3 build/lowered-bar.py --base origin/main
 npm audit --audit-level=high --omit=dev
 npm run check
 # Workflows and example callers (CI runs actionlint v1.7.12).
