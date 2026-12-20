@@ -21,7 +21,17 @@
       "Bash(gh pr checks:*)",
       "Bash(gh pr merge * --squash*)",
       "Bash(gh pr checkout:*)",
-      "Bash(gh api repos/*/dependencies/blocked_by --jq *)"
+      "Bash(gh api repos/*/dependencies/blocked_by --jq *)",
+      "Bash(npm run check)",
+      "Bash(npm test)",
+      "Bash(npm run test:coverage)",
+      "Bash(npm run typecheck)",
+      "Bash(npm run lint*)",
+      "Bash(npm run format*)",
+      "Bash(.githooks/pre-push)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)"
     ],
     "deny": [
       "Bash(git push*--force*)",
@@ -33,7 +43,12 @@
       "Bash(git push*-d *)",
       "Bash(git push*--mirror*)",
       "Bash(git push*--all*)",
-      "Bash(gh pr merge*--admin*)"
+      "Bash(gh pr merge*--admin*)",
+      "mcp__claude_ai_Claude_Docs",
+      "mcp__claude_ai_Gmail",
+      "mcp__claude_ai_Google_Drive",
+      "mcp__claude_ai_Google_Sheets",
+      "mcp__claude_ai_Shopify"
     ]
   }
 }
