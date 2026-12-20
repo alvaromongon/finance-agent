@@ -298,6 +298,7 @@ src/
 examples/brain/               # fictitious brain in the v1 format
 examples/market/              # synthetic daily bars for the demo
 docs/                         # input format, ADRs, agent workflow
+build/lowered-bar.py          # the lowered-bar guard (from the quality-baseline skill)
 ```
 
 TypeScript in strict mode with ESM, `node:test`, ESLint (`typescript-eslint` type-checked) and Prettier.
@@ -375,20 +376,26 @@ Confidence bounds and per-regime reporting are being added to the evaluator
 
 ## Quality gates
 
-| Check                                                             | Local (`.githooks/pre-push`) | CI                                            |
-| ----------------------------------------------------------------- | ---------------------------- | --------------------------------------------- |
-| Locked install (`npm ci`)                                         | —                            | ✓                                             |
-| Dependency audit (high+, production)                              | ✓                            | ✓                                             |
-| Typecheck (`tsc --noEmit`)                                        | ✓                            | ✓                                             |
-| Lint, warnings fail                                               | ✓                            | ✓                                             |
-| Format check (Prettier)                                           | ✓                            | ✓                                             |
-| Tests with line coverage ≥ 80%                                    | ✓                            | ✓, with the coverage table in the run summary |
-| CodeQL (JavaScript/TypeScript, Actions)                           | —                            | ✓, also weekly                                |
-| Docker build, demo in the container, Trivy (CRITICAL/HIGH, fixed) | —                            | ✓                                             |
-| Workflow lint (actionlint, incl. `examples/workflows/`)           | ✓ if installed               | ✓                                             |
-| Dependabot (npm, Actions, 7-day cooldown; patch/minor auto-merge) | —                            | ✓                                             |
+| Check                                                                 | Local (`.githooks/pre-push`) | CI                                            |
+| --------------------------------------------------------------------- | ---------------------------- | --------------------------------------------- |
+| Lowered bar: no skipped, deleted or looser tests, no new suppressions | ✓                            | ✓, on pull requests                           |
+| Locked install (`npm ci`)                                             | —                            | ✓                                             |
+| Dependency audit (high+, production)                                  | ✓                            | ✓                                             |
+| Typecheck (`tsc --noEmit`)                                            | ✓                            | ✓                                             |
+| Lint, warnings fail                                                   | ✓                            | ✓                                             |
+| Format check (Prettier)                                               | ✓                            | ✓                                             |
+| Tests with line coverage ≥ 80%                                        | ✓                            | ✓, with the coverage table in the run summary |
+| CodeQL (JavaScript/TypeScript, Actions)                               | —                            | ✓, also weekly                                |
+| Docker build, demo in the container, Trivy (CRITICAL/HIGH, fixed)     | —                            | ✓                                             |
+| Workflow lint (actionlint, incl. `examples/workflows/`)               | ✓ if installed               | ✓                                             |
+| Dependabot (npm, Actions, 7-day cooldown; patch/minor auto-merge)     | —                            | ✓                                             |
 
 The hook is enabled by `npm ci` (`prepare` sets `core.hooksPath`).
+
+The lowered-bar guard diffs the branch against its merge base. When the owner agrees the bar must
+move (a feature removed with its tests, a test left `todo`), a commit trailer
+`Lowered-bar: <reason>` accepts the findings: the check passes and lists them. Agents never add the
+trailer, so a PR carrying it waits for the owner.
 
 ## Future enhancements
 
