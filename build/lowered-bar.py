@@ -2,9 +2,11 @@
 """Fail when a branch lowers the quality bar instead of meeting it.
 
 Compares HEAD with its merge base and flags, in the lines the branch adds or removes:
-- skipped or focused tests (xUnit/NUnit/MSTest, node:test, Jest/Vitest/Mocha);
+- skipped or focused tests (xUnit/NUnit/MSTest, node:test, Jest/Vitest/Mocha), including a plain
+  `[Fact]`/`[Theory]` switched to a custom one such as `[CiOnlyFact]`, which may set `Skip`;
 - deleted tests (more test declarations removed than added across the diff, so moves pass);
-- coverage or load-test thresholds made looser, or removed;
+- coverage or load-test thresholds made looser, or removed, including SLO constants in test files
+  (`p95Ms`, `maxErrorRate`, `objective`); package versions and lock files are not thresholds;
 - new suppressions outside test files (compiler/analyzer warnings, linters, type checks, coverage
   exclusions); in tests they are often the test itself, e.g. `@ts-expect-error` in a type test.
 
@@ -22,7 +24,7 @@ import sys
 from dataclasses import dataclass
 
 SKIPPED = [re.compile(p) for p in (
-    r"\[\s*(Fact|Theory|InlineData|Test|TestCase|TestMethod|DataTestMethod)\b[^\]]*\bSkip\s*=",
+    r"\[\s*(\w*Fact|\w*Theory|InlineData|Test|TestCase|TestMethod|DataTestMethod)\b[^\]]*\bSkip\s*=",
     r"\[\s*(Ignore|Explicit)\b",
     r"\b(it|test|describe|suite|context)\.(skip|only|todo)\s*\(",
     r"(?<![\w.$])(xit|xtest|xdescribe|fit|ftest|fdescribe)\s*\(",
@@ -39,11 +41,18 @@ SUPPRESSION = [re.compile(p) for p in (
     r"@ts-(ignore|expect-error|nocheck)",
     r"\b(c8|istanbul|v8)\s+ignore\b",
 )]
-TEST_DECLARATION = re.compile(r"\[\s*(Fact|Theory|Test|TestCase|TestMethod|DataTestMethod)\b|^\s*(it|test)(\.(skip|only|todo))?\s*\(")
+TEST_DECLARATION = re.compile(r"\[\s*(\w*Fact|\w*Theory|Test|TestCase|TestMethod|DataTestMethod)\b|^\s*(it|test)(\.(skip|only|todo))?\s*\(")
 TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|\.Tests?/|\.(test|spec)\.[cm]?[jt]sx?$|Tests?\.cs$")
 THRESHOLD = re.compile(r"(?i)coverage|threshold|p\(\d+\)\s*<|\brate\s*<")
+# SLO constants in test files (k6 `p95Ms: 50`, `maxErrorRate: 0.001`, xUnit `objective: ...`): upper bounds.
+SLO_CONSTANT = re.compile(r"(?i)\b(p\d{2,3}(ms)?|\w*error_?rate|objective)\s*[:=]")
+# A package version whose name happens to contain "coverage" or "threshold" is not a threshold.
+DEPENDENCY = re.compile(r"<Package(Version|Reference)\b|^\s*\"[^\"]+\"\s*:\s*\"[\^~<>=v]*\d[\w.+-]*\"\s*,?\s*$")
+PLAIN_TEST_ATTRIBUTE = re.compile(r"^\s*\[\s*(Fact|Theory)\s*\]")
+CUSTOM_TEST_ATTRIBUTE = re.compile(r"^\s*\[\s*\w+(Fact|Theory)\b")
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
-IGNORED_PATH = re.compile(r"\.md$|(^|/)lowered[-_]bar\.py$")
+IGNORED_PATH = re.compile(r"\.md$|(^|/)lowered[-_]bar\.py$|"
+                          r"(^|/)(packages\.lock\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml)$")
 TRAILER = re.compile(r"^Lowered-bar:\s*(\S.*?)\s*$", re.MULTILINE)
 HELP = ("Fix the code instead of lowering the bar. If the owner agrees the bar must move, add a\n"
         "'Lowered-bar: <reason>' trailer to a commit of the branch; agents then leave the merge to the owner.")
@@ -115,7 +124,7 @@ def _looser(old_line: str, new_line: str) -> bool:
     old_numbers, new_numbers = list(NUMBER.finditer(old_line)), NUMBER.findall(new_line)
     for match, new_value in zip(old_numbers, new_numbers):
         before, after = float(match[0]), float(new_value)
-        upper_bound = re.search(r"<=?\s*$", old_line[:match.start()])
+        upper_bound = re.search(r"<=?\s*$", old_line[:match.start()]) or SLO_CONSTANT.search(old_line[:match.start()])
         if (upper_bound and after > before) or (not upper_bound and after < before):
             return True
     return False
@@ -123,7 +132,8 @@ def _looser(old_line: str, new_line: str) -> bool:
 
 def _lowered_thresholds(removed: list[Change], added: list[Change]) -> list[Finding]:
     def candidates(changes: list[Change]) -> list[Change]:
-        return [c for c in changes if THRESHOLD.search(c.text) and NUMBER.search(c.text)]
+        return [c for c in changes if NUMBER.search(c.text) and not DEPENDENCY.search(c.text) and (
+            THRESHOLD.search(c.text) or (TEST_PATH.search(c.path) and SLO_CONSTANT.search(c.text)))]
 
     def template(change: Change) -> str:
         return NUMBER.sub("#", change.text.strip())
@@ -143,9 +153,18 @@ def _lowered_thresholds(removed: list[Change], added: list[Change]) -> list[Find
     return findings
 
 
+def _switched_to_custom_attribute(removed: list[Change], added: list[Change]) -> list[Finding]:
+    """A plain [Fact]/[Theory] replaced, in the same hunk, by a custom one that may skip the test."""
+    plain = {(c.path, c.hunk) for c in removed if PLAIN_TEST_ATTRIBUTE.search(c.text)}
+    return [Finding(c.path, c.line, "skipped test", f"{c.text.strip()} replaces a plain test attribute")
+            for c in added if (c.path, c.hunk) in plain and CUSTOM_TEST_ATTRIBUTE.search(c.text)
+            and not _matches(c, SKIPPED)]
+
+
 def find(diff_text: str) -> list[Finding]:
     removed, added = parse(diff_text)
     findings = [Finding(c.path, c.line, "skipped test", c.text.strip()) for c in added if _matches(c, SKIPPED)]
+    findings += _switched_to_custom_attribute(removed, added)
     findings += [Finding(c.path, c.line, "suppression", c.text.strip()) for c in added
                  if _matches(c, SUPPRESSION) and not TEST_PATH.search(c.path)]
     findings += _deleted_tests(removed, added)
