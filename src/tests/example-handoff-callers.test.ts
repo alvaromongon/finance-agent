@@ -11,14 +11,20 @@ const read = (file: string) => readFile(join(DIR, file), "utf8");
 
 describe("example handoff callers", () => {
   it("the USD caller mirrors the EUR one with the USD values", async () => {
-    const expected = (await read("heartbeat-eu-handoff.yml"))
-      .replace("heartbeat of the EUR silo", "heartbeat of the USD silo")
-      .replace("instead of heartbeat-eu.yml", "instead of heartbeat-us.yml")
-      .replace('"0 17 * * 1-5" # after the European close', '"30 22 * * 1-5" # after the US close')
-      .replace("finance-agent-heartbeat-eu", "finance-agent-heartbeat-us")
-      .replace("currency: EUR", "currency: USD")
-      .replaceAll("heartbeat EUR", "heartbeat USD")
-      .replace("Heartbeat EUR committed", "Heartbeat USD committed");
+    const substitutions: [string, string][] = [
+      ["heartbeat of the EUR silo", "heartbeat of the USD silo"],
+      ["instead of heartbeat-eu.yml", "instead of heartbeat-us.yml"],
+      ['"0 17 * * 1-5" # after the European close', '"30 22 * * 1-5" # after the US close'],
+      ["finance-agent-heartbeat-eu", "finance-agent-heartbeat-us"],
+      ["currency: EUR", "currency: USD"],
+      ["heartbeat EUR", "heartbeat USD"],
+      ["Heartbeat EUR committed", "Heartbeat USD committed"],
+    ];
+    let expected = await read("heartbeat-eu-handoff.yml");
+    for (const [eur, usd] of substitutions) {
+      assert.ok(expected.includes(eur), `the EUR caller no longer says ${eur}`);
+      expected = expected.replaceAll(eur, usd);
+    }
 
     assert.equal(await read("heartbeat-us-handoff.yml"), expected);
   });

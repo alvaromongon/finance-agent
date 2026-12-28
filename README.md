@@ -27,13 +27,13 @@ ticket already computed. **It never places orders**: you decide and execute at y
 
 - **SLO**: the quality of its proposals against what actually happened, executed or not, with confidence bounds ([SLO](#slo)). Operational cost: at most one Claude call per escalated signal.
 - **Terms** such as R, plan R, silo or setup are defined in the [glossary](docs/glossary.md).
-- **Quality**: tests ([How to test](#how-to-test)); CI runs the checks of `npm run check`, line coverage ≥ 80% included, plus CodeQL, Dependabot and a dependency audit, and a pre-push hook runs the local ones ([Quality gates](#quality-gates)).
+- **Quality**: [How to test](#how-to-test) and [Quality gates](#quality-gates).
 
 ## Requirements
 
 - Node.js ≥ 22 (`.nvmrc`) and npm.
 - To run it for real:
-  - an [Anthropic API key](https://console.anthropic.com/), or Claude Code for [handoff mode](#api-runner-github-actions);
+  - an [Anthropic API key](https://console.anthropic.com/), or Claude Code for [handoff mode](#handoff);
   - an SMTP account (for example Gmail with an app password);
   - a GitHub repository for your data, if you want it scheduled.
 
@@ -80,7 +80,7 @@ In GitHub Actions they come from repository variables and secrets.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:
    - `BROKER_FRACTIONAL_SHARES`;
    - `BROKER_MIN_ORDER_VALUE`.
-7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the [two-month rule](docs/glossary.md#two-month-rule) warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable.
+7. **Account environment.** `ACCOUNT_ENV=real` for a real-money account (the [two-month rule](docs/glossary.md#two-month-rule) warning of a buy-back applies only then) or `paper`; unset, the engine treats it as neither. Any other value is refused, naming the variable. The reusable workflows don't pass `ACCOUNT_ENV`, so the runs they schedule show no warning.
 8. **Check connectivity.** `npm run smoke-test` checks Yahoo Finance and, if a key is set, Anthropic, without touching your data or sending email.
 
 ### Scheduling from your data repository
@@ -146,16 +146,16 @@ calls the Anthropic API itself, on a schedule. Copy the callers you need from
 runners are possible, for example Claude Code routines with `handoff` (below).
 To move between the two, see [Switching modes](docs/routine-runner.md#switching-modes).
 
-| Example                                                                   | Triggers                                                                           | Commits                                                                                                     |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| [`heartbeat-eu.yml`](examples/workflows/heartbeat-eu.yml)                 | Weekdays 17:00 UTC                                                                 | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
-| [`heartbeat-us.yml`](examples/workflows/heartbeat-us.yml)                 | Weekdays 22:30 UTC                                                                 | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
-| [`heartbeat-eu-handoff.yml`](examples/workflows/heartbeat-eu-handoff.yml) | Weekdays 17:00 UTC, then wakes a routine (handoff runner)                          | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
-| [`heartbeat-us-handoff.yml`](examples/workflows/heartbeat-us-handoff.yml) | Weekdays 22:30 UTC, then wakes a routine (handoff runner)                          | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
-| [`monday-briefing.yml`](examples/workflows/monday-briefing.yml)           | Mondays 06:00 UTC                                                                  | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`, `tesis/`                                  |
-| [`screening.yml`](examples/workflows/screening.yml)                       | Saturdays 08:00 UTC                                                                | `logs/`, `tesis/`, `inbox/`, `screening-log.md`, `state/config/`                                            |
-| [`inbox.yml`](examples/workflows/inbox.yml)                               | Push to `inbox/*.yaml`, every day 05:40 UTC, manual                                | `state/portfolio.json`, `portfolio.md`, `watchlist.md`, `inbox/` (with `applied/` and `rejected/`), `logs/` |
-| [`email-relay.yml`](examples/workflows/email-relay.yml)                   | Push to `logs/outbox/**` or the screening `results.jsonl`, hourly fallback, manual | `logs/`                                                                                                     |
+| Example                                                                   | Triggers                                                                                                                         | Commits                                                                                                     |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| [`heartbeat-eu.yml`](examples/workflows/heartbeat-eu.yml)                 | Weekdays 17:00 UTC                                                                                                               | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
+| [`heartbeat-us.yml`](examples/workflows/heartbeat-us.yml)                 | Weekdays 22:30 UTC                                                                                                               | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
+| [`heartbeat-eu-handoff.yml`](examples/workflows/heartbeat-eu-handoff.yml) | Weekdays 17:00 UTC, then wakes a routine (handoff runner)                                                                        | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
+| [`heartbeat-us-handoff.yml`](examples/workflows/heartbeat-us-handoff.yml) | Weekdays 22:30 UTC, then wakes a routine (handoff runner)                                                                        | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`                                            |
+| [`monday-briefing.yml`](examples/workflows/monday-briefing.yml)           | Mondays 06:00 UTC                                                                                                                | `logs/`, `inbox/`, `portfolio.md`, `telemetry/`, `state/config/`, `tesis/`                                  |
+| [`screening.yml`](examples/workflows/screening.yml)                       | Saturdays 08:00 UTC                                                                                                              | `logs/`, `tesis/`, `inbox/`, `screening-log.md`, `state/config/`                                            |
+| [`inbox.yml`](examples/workflows/inbox.yml)                               | Push to `inbox/*.yaml`, every day 05:40 UTC, manual                                                                              | `state/portfolio.json`, `portfolio.md`, `watchlist.md`, `inbox/` (with `applied/` and `rejected/`), `logs/` |
+| [`email-relay.yml`](examples/workflows/email-relay.yml)                   | Push to the default branch (`main` in the example) of `logs/outbox/**` or the screening `results.jsonl`, hourly fallback, manual | `logs/`                                                                                                     |
 
 ##### The engine's stop proposals
 

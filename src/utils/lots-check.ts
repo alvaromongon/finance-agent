@@ -1,9 +1,9 @@
-// Cross-check of the open lots of portfolio.md against the decision log (ADR-0015). Pure: the
+// Cross-check of the open lots of the portfolio against the decision log (ADR-0015). Pure: the
 // callers read both and decide what a mismatch means (the evaluation refuses
-// the file, the heartbeat warns and keeps watching the positions).
+// the portfolio, the heartbeat warns and keeps watching the positions).
 //
 // Two levels, because the heartbeat must not read the decision log on its alerting path:
-// `volumeMismatches` needs `portfolio.md` alone (each lot names its Ticker), `lotsMismatches` adds
+// `volumeMismatches` needs the portfolio alone (each lot names its ticker), `lotsMismatches` adds
 // every check that needs the log.
 import { isInSilo, type Decision } from "../decisions.js";
 import type { Currency, Lot, PortfolioSnapshot, Position } from "../types.js";
@@ -41,7 +41,7 @@ export function volumeMismatches(portfolio: PortfolioSnapshot): string[] {
   for (const [ticker, own] of rows) {
     if (own.length > 1) {
       problems.push(
-        `${at}: ${ticker} is on ${own.length} rows of "## ${portfolio.currency} — Positions": merge them into one row`,
+        `${at}: ${ticker} is on ${own.length} rows of "## ${portfolio.currency} — Positions": the engine keeps one position per ticker, and editing portfolio.md changes nothing (it is a generated view)`,
       );
     }
   }
@@ -223,7 +223,7 @@ export interface SplitShape {
 }
 
 /**
- * A stock split corrects a lot by hand: `Entry units` × r, `Entry price` ÷ r and `Initial stop` ÷ r, for
+ * A stock split (the `split` command) scales a lot: `Entry units` × r, `Entry price` ÷ r and `Initial stop` ÷ r, for
  * one ratio r > 0 (B2 of PR #56). Returns r when `scaled` differs from `original` by one such common r
  * (within the tolerances) and is not simply equal to it; null for anything else, a wrong ratio, only
  * the units or only the price scaled. r comes from the units; the price and stop must follow it.

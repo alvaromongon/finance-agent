@@ -143,8 +143,16 @@ describe("buildScreeningEmailLines", () => {
     assert.match(text, /It will only be bought with a setup/);
     assert.match(text, /KO {10} \[exploration\] No setup in sight\./);
     assert.match(text, /REMINDER: THESES WITHOUT AN EXIT CRITERION/);
+    assert.match(text, /The assets added are proposed in inbox\/ and will be watched once the batch is applied\./);
+    assert.doesNotMatch(text, /already in watchlist\.md|is automatic/);
     assert.doesNotMatch(text, SPANISH);
     assert.equal(buildScreeningEmailSubject([result({})], en), "[Finance Agent] Screening — 1 new in watchlist");
+  });
+
+  it("says in Spanish that the added assets are only proposed (#140)", () => {
+    const text = buildScreeningEmailLines([result({})], ctx).join("\n");
+    assert.match(text, /Los valores añadidos quedan propuestos en inbox\/ y se vigilarán cuando se aplique el lote\./);
+    assert.doesNotMatch(text, /ya están en watchlist\.md|es automática/);
   });
 
   it("separates the interesting ones with a current setup from those left to watch", () => {

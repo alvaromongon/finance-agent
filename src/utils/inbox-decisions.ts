@@ -16,7 +16,7 @@ export interface DecisionContext {
   rulesVersion: string;
   /** Every id taken: the history's and the lots'. The ids of the exits are added to it. */
   takenIds: Set<string>;
-  /** The day of the run, YYYY-MM-DD: the date of a conversion that gave none, of a deposit and of a correction. */
+  /** The day of the run, YYYY-MM-DD: the date of a deposit, a withdrawal or a conversion that gave none, and of a correction. */
   today: string;
   /** A replay's own (#139): the id the log holds for each id given, by `idKey`, so a corrected record keeps its id. */
   pins?: ReadonlyMap<string, string>;

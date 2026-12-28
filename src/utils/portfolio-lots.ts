@@ -22,8 +22,8 @@ import {
   type Money,
 } from "../money.js";
 
-/** How a refusal names the file the lots are in, unless the caller says where they come from. */
-export const LOTS_SOURCE = "portfolio.md";
+/** How a refusal names where the lots are, unless the caller says where they come from. */
+export const LOTS_SOURCE = "the store";
 
 /**
  * `planSale` refuses a sale in words (no open lot, more units than open, an entry cost that cannot be shared):

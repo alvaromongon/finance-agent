@@ -5,6 +5,7 @@ import { normalizeEol } from "./eol.js";
 import { checkTicker } from "../ticker.js";
 import { SCREENING_RESULTS, type ScreeningLogRow, type ScreeningResultValue } from "../types.js";
 import { quoted } from "./printable.js";
+import { skippedWarner } from "./warn-skipped.js";
 
 export function extractYamlBlock(md: string): string {
   const match = /```ya?ml\n([\s\S]*?)```/.exec(normalizeEol(md));
@@ -64,7 +65,7 @@ export function isBlockedLog(content: string): boolean {
 export { SCREENING_RESULTS, type ScreeningLogRow, type ScreeningResultValue } from "../types.js";
 
 /** What a reader that skips a row it cannot read does with the reason: warns (ADR-0016). */
-const warnSkipped = (message: string): void => console.warn(`[vault-parser] WARNING: ${message}`);
+const warnSkipped = skippedWarner("vault-parser");
 
 /** The trimmed cells of a table line, with or without the closing `|`. */
 function splitTableRow(line: string): string[] {

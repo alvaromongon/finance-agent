@@ -75,7 +75,7 @@ export function buildFriendlySummaryLines(input: FriendlySummaryInput, m: Messag
 /**
  * Final result of evaluating a candidate, whatever the backend (API or
  * handoff). It is the record that feeds screening-log.md, the thesis note,
- * watchlist.md and the run email.
+ * the watch proposal and the run email.
  */
 export interface ScreeningResult extends ScreeningSelection {
   ticker: Ticker;
@@ -122,7 +122,7 @@ const RETIRED_FIELDS: readonly [string, string][] = [
  * Validates a candidate's evaluation JSON (handoff backend).
  * Same spirit as validateRecommendation in claude-analyst.ts: it collects all
  * problems and throws a single descriptive error — a malformed JSON must not
- * corrupt screening-log.md or watchlist.md. Unlike the tolerant parsing of API
+ * corrupt screening-log.md or the watch proposal. Unlike the tolerant parsing of API
  * mode (which degrades to "not interesting" if Claude answers badly), here the
  * reasoner can fix it and retry, so failing beats degrading.
  */

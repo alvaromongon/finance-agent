@@ -658,7 +658,7 @@ export function buy<C extends Currency>(state: InboxState, command: Buy<C>, cont
 }
 
 /**
- * Where `lots` (the open lots of `ticker` a sale reaches) come from, in words: `portfolio.md`, the commands that
+ * Where `lots` (the open lots of `ticker` a sale reaches) come from, in words: the store, the commands that
  * opened them, or both. With no lot at all the ticker may have been in the portfolio, or opened and sold by the
  * commands before: name the ones that opened any of it.
  */
@@ -1117,7 +1117,7 @@ export interface InitialStopBreach {
   entryPrice: number;
   /** The stop the position ends the batch with, which is the lot's initial stop. */
   stop: number;
-  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, `portfolio.md` holds it. */
+  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, the store holds it. */
   setBy: StopSource | null;
 }
 

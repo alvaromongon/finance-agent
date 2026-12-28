@@ -89,7 +89,7 @@ describe("inbox:check", () => {
     await drop("b.yaml", batch("command: sale\nticker: SAP.DE\ndate: 2026-09-20\nunits: 9\nprice: 1 USD"));
     const { lines } = await checkInbox();
     assert.match(lines[0], /^inbox\/a\.yaml: command 2.*only 2 are open in command 1 of this batch/);
-    assert.match(lines[1], /^inbox\/b\.yaml: command 1.*only 5 are open in portfolio\.md/);
+    assert.match(lines[1], /^inbox\/b\.yaml: command 1.*only 5 are open in the store/);
   });
 
   describe("stops are their own commands (#151)", () => {
@@ -118,7 +118,7 @@ describe("inbox:check", () => {
         const { lines, exitCode } = await checkInbox();
         assert.equal(exitCode, 1, lines.join("\n"));
         assert.match(lines[0], /^inbox\/a\.yaml: command 1, line 3: /);
-        assert.match(lines[0], /entry price of 100 USD.*stop of 150 USD that portfolio\.md holds/);
+        assert.match(lines[0], /entry price of 100 USD.*stop of 150 USD that the store holds/);
       });
 
       it("accepts that scale-in when a set_stop in the batch sets a stop below the entry price", async () => {
@@ -927,16 +927,13 @@ describe("inbox:check", () => {
         await drop("b.yaml", batch(sell(2)));
         await drop("c.yaml", batch(sell(1)));
         const { lines } = await checkInbox();
-        assert.match(
-          lines[0],
-          /^inbox\/c\.yaml: command 1.*no open lots for TCK in portfolio\.md and an earlier file$/,
-        );
+        assert.match(lines[0], /^inbox\/c\.yaml: command 1.*no open lots for TCK in the store and an earlier file$/);
       });
 
       it("names the commands of the batch for a ticker they sold out, and not for another ticker", async () => {
         await drop("a.yaml", batch(buyTck(100, 2), sell(2), sell(1), sell(1, "SAP.DE\nlot: nope")));
         const { lines } = await checkInbox();
-        assert.match(lineOf(lines, 3)!, /no open lots for TCK in portfolio\.md and the earlier commands$/);
+        assert.match(lineOf(lines, 3)!, /no open lots for TCK in the store and the earlier commands$/);
       });
     });
 
@@ -1032,7 +1029,7 @@ describe("inbox:check", () => {
     });
 
     describe("the initial stop of a lot", () => {
-      it("blames the set_stop of the lot's own currency, and names the stop portfolio.md holds", async () => {
+      it("blames the set_stop of the lot's own currency, and names the stop the store holds", async () => {
         await withPortfolio(
           portfolioMd({
             eur: [{ ticker: "TCK", units: 1, price: 100 }],
@@ -1044,7 +1041,7 @@ describe("inbox:check", () => {
         assert.equal(exitCode, 1);
         assert.match(
           lines[0],
-          /^inbox\/a\.yaml: command 2, line 6: the buy of TCK .*stop of 150 USD that portfolio\.md holds/,
+          /^inbox\/a\.yaml: command 2, line 6: the buy of TCK .*stop of 150 USD that the store holds/,
         );
         assert.equal(lines.length, 2, lines.join("\n"));
       });
@@ -1057,7 +1054,7 @@ describe("inbox:check", () => {
           lines[0],
           /^inbox\/b\.yaml: command 1, line 3: .*stop of 500 USD that command 1 of inbox\/a\.yaml set/,
         );
-        assert.doesNotMatch(lines[0], /portfolio\.md holds/);
+        assert.doesNotMatch(lines[0], /the store holds/);
       });
 
       it("gives one error for a set_stop that breaches several lots, naming them", async () => {
@@ -1133,7 +1130,7 @@ describe("inbox:check", () => {
         const { lines } = await checkInbox();
         assert.match(
           lines.find((l) => l.startsWith("inbox/b.yaml"))!,
-          /stop of 200 USD that portfolio\.md holds/,
+          /stop of 200 USD that the store holds/,
         );
       });
 

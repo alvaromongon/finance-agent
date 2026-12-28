@@ -351,7 +351,12 @@ function readCommand(raw: unknown): Command | Unread {
     // Only a deposit takes a date (#202); a withdrawal's `date` is refused as an unknown field.
     const when = kind === "deposit" ? date(false) : undefined;
     if (problems.length > 0 || read === undefined) return unread();
-    return { kind, currency: read.currency, amount: money(read.value, read.currency), ...(when ? { date: when } : {}) };
+    return {
+      kind,
+      currency: read.currency,
+      amount: money(read.value, read.currency),
+      ...(when !== undefined ? { date: when } : {}),
+    };
   }
 
   if (kind === "convert") {
@@ -386,7 +391,7 @@ function readCommand(raw: unknown): Command | Unread {
       ...(arrived ? { received: money(arrived.value, arrived.currency) } : {}),
       ...(rate !== undefined ? { rate } : {}),
       ...(costs ? { costs: money(costs.value, out.currency) } : {}),
-      ...(when ? { date: when } : {}),
+      ...(when !== undefined ? { date: when } : {}),
     };
   }
 
@@ -543,9 +548,15 @@ function readCommand(raw: unknown): Command | Unread {
     const when = date(false);
     const price = kind === "set_stop" ? positive(amount("price", true, false), "price") : undefined;
     if (problems.length > 0 || !t) return unread();
-    if (kind === "clear_stop") return { kind, ticker: t, ...(when ? { date: when } : {}) };
+    if (kind === "clear_stop") return { kind, ticker: t, ...(when !== undefined ? { date: when } : {}) };
     if (!price) return unread();
-    return { kind, currency: price.currency, ticker: t, price: price.value, ...(when ? { date: when } : {}) };
+    return {
+      kind,
+      currency: price.currency,
+      ticker: t,
+      price: price.value,
+      ...(when !== undefined ? { date: when } : {}),
+    };
   }
 
   const t = ticker();

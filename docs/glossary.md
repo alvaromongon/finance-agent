@@ -103,9 +103,9 @@ A signal that was [escalated](#escalation) in `handoff` mode and that no one has
 in `logs/pending/` (its id is the file name without `.md`, such as `2026-11-20-xom`) for the [reasoner](#reasoner-api-and-handoff).
 It stays open, and is named in every digest of the [heartbeat](#heartbeat), until a `resolve` [command](#command) closes it
 as `resolved` (answered) or `discarded` (given up). A command is the only way to close it. The file stays in
-`logs/pending/` as the record, closed or not: the engine never edits or deletes it, nobody deletes an open one by hand, and
-a closed one can be archived like the other logs. The store remembers what was closed with the hash of the file, so a new
-signal written later under the same name is open again.
+`logs/pending/` as the record: the engine never edits, moves or deletes it. Nobody deletes an open one by hand, and the
+owner may archive a closed one like the other logs. The store remembers what was closed with the hash of the file, so a
+new signal written later under the same name is open again.
 
 ### Conversion
 
@@ -146,7 +146,7 @@ automatic, it edits no batch and no line of the log, and every run writes a `rep
 ### Last valid configuration
 
 The copy of a configuration file that the engine last found valid, kept in `state/config/<file>`, written only by the engine
-and committed with the rest of the state (#142). The configuration files are the ones the owner keeps by hand and the engine
+and committed by every flow that saves it, outside the state compare-and-swap when the flow writes no state (#142). The configuration files are the ones the owner keeps by hand and the engine
 validates each time a run reads them: the strategy (`strategies/base.md`, whose `version` is the rules version), the portfolio
 policy (`portfolio-policy.md`), the screening universe (`screening-universe.md`) and the prompts of the `routines/` folder
 (the Monday briefing, the weekly screening and the reasoner's instructions for a signal). When the file the owner edits stops validating, the engine runs on this copy: a bad edit never

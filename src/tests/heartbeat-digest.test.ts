@@ -185,12 +185,14 @@ describe("onlyNew / digestKeys", () => {
 
     assert.match(email.subject, /problema con los lotes/);
     assert.doesNotMatch(email.subject, /no cuadran/);
-    assert.match(email.body, /## `portfolio\.md`: problema con los lotes/);
+    assert.match(email.body, /## Problema con los lotes/);
+    assert.doesNotMatch(email.body, /a mano/);
     const text = email.body.replace(/\s+/g, " ");
     assert.match(text, /Los lotes no concuerdan con `Positions` o con el registro de decisiones\. El heartbeat sigue/);
+    assert.match(text, /la evaluación no se ejecuta hasta que se corrija con un lote de comandos en `inbox\/`:/);
     assert.match(
       text,
-      /Corrige los lotes con un lote de comandos en `inbox\/` \(un comando `correct` o `split`; `docs\/input-format\.md`\)\. Solo mientras no exista `state\/portfolio\.json` se corrige `Lots` a mano: cada `Volume` debe ser la suma de las `Units` de sus lotes y cada `Entry id` una entrada del registro/,
+      /Corrige los lotes con un lote de comandos en `inbox\/` \(un comando `correct` o `split`; `docs\/input-format\.md`\)\./,
     );
   });
 

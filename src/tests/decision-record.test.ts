@@ -224,7 +224,7 @@ describe("decision:record (recordOwnerDecision)", () => {
         (err: Error) => {
           assert.match(err.message, /related_id archived-proposal does not exist in logs\/decisions\.jsonl/);
           assert.ok(err.message.includes(`DECISIONS_ARCHIVE_DIR ${JSON.stringify(missing)}`));
-          assert.match(err.message, /the archive .* could not be read \(does not exist\)/);
+          assert.match(err.message, /the archive in DECISIONS_ARCHIVE_DIR ".*" does not exist$/);
           return true;
         },
       );

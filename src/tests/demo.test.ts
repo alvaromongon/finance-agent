@@ -54,7 +54,7 @@ describe("demo against examples/brain", () => {
     const brain = join(import.meta.dirname, "..", "..", "examples", "brain");
     // The example starts from a deposit batch, not from a portfolio.md (#196); a demo run must leave nothing next to
     // it: no store, no logs (outbox, pending, decisions), and the batch still in `inbox/`, not in `inbox/applied/`.
-    assert.deepEqual(await readdir(brain), [
+    assert.deepEqual((await readdir(brain)).sort(), [
       "inbox",
       "portfolio-policy.md",
       "routines",

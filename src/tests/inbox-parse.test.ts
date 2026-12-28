@@ -23,7 +23,10 @@ describe("inbox format", () => {
     assert.deepEqual(issues, []);
     assert.deepEqual(commands[0].command, { kind: "deposit", currency: "EUR", amount: 5, date: "2026-09-01" });
     assert.match(problem("command: deposit\namount: 5 EUR\ndate: 2026-02-30"), /"date" must be a calendar date/);
-    assert.match(problem("command: withdrawal\namount: 5 EUR\ndate: 2026-09-01"), /date/);
+    assert.equal(
+      problem("command: withdrawal\namount: 5 EUR\ndate: 2026-09-01"),
+      'unknown field "date" for a withdrawal',
+    );
   });
 
   it("reads the commands with their amounts, currency and optional fields", () => {
@@ -376,6 +379,20 @@ describe("inbox format", () => {
         /"date" must be a calendar date/,
       );
       assert.equal(parseBatch(batch("command: set_stop\nticker: TCK\nprice: 9 USD")).issues.length, 0);
+    });
+
+    it("refuses an empty or invalid date on every command that takes one", () => {
+      for (const command of [
+        "command: deposit\namount: 5 EUR",
+        "command: convert\namount: 100 EUR\nrate: 1.1",
+        "command: set_stop\nticker: TCK\nprice: 9 USD",
+        "command: clear_stop\nticker: TCK",
+      ]) {
+        for (const value of ['""', "0", "false", "tomorrow"]) {
+          const refusal = value === '""' ? /field "date" is empty/ : /"date" must be a calendar date/;
+          assert.match(problem(`${command}\ndate: ${value}`), refusal, `${command} ${value}`);
+        }
+      }
     });
 
     it("clear_stop takes a ticker and an optional date only", () => {
