@@ -1249,11 +1249,11 @@ describe("inbox handlers", () => {
       const key = `EUR/${mixed.EUR.lots.find((l) => l.entryId !== "a")!.entryId}`;
 
       it("names the portfolio, the commands that opened the lots, or both", () => {
-        assert.match(reason(state, saleOf({ units: 3 })), /only 2 are open in portfolio\.md$/);
+        assert.match(reason(state, saleOf({ units: 3 })), /only 2 are open in the store$/);
         const here = openedBy(key);
         assert.match(
           reason(mixed, saleOf({ units: 4 }), here),
-          /only 3 are open in portfolio\.md and command 1 of this batch$/,
+          /only 3 are open in the store and command 1 of this batch$/,
         );
         assert.match(
           reason(mixed, saleOf({ units: 2, lot: key.slice(4) }), here),
@@ -1272,12 +1272,12 @@ describe("inbox handlers", () => {
       it("says nothing of the commands for a ticker they did not open, though they opened another in the currency", () => {
         const bought = ok(stateOf(), buyOf({ ticker: tk("TCK") }));
         const opened = openedBy(`EUR/${bought.EUR.lots[0].entryId}`, { ticker: tk("TCK") });
-        assert.match(reason(bought, saleOf(), opened), /no open lots for SAP\.DE in portfolio\.md$/);
+        assert.match(reason(bought, saleOf(), opened), /no open lots for SAP\.DE in the store$/);
         // The same ticker, sold out by the commands: they are named, with the portfolio.
         const sold = ok(bought, saleOf({ ticker: tk("TCK"), units: 2 }));
         assert.match(
           reason(sold, saleOf({ ticker: tk("TCK") }), opened),
-          /no open lots for TCK in portfolio\.md and the earlier commands$/,
+          /no open lots for TCK in the store and the earlier commands$/,
         );
       });
 
@@ -1285,7 +1285,7 @@ describe("inbox handlers", () => {
         const bought = ok(stateOf(), buyOf({ ticker: tk("TCK") }));
         const earlier = openedBy(`EUR/${bought.EUR.lots[0].entryId}`, { ticker: tk("TCK"), file: "a.yaml" });
         const sold = ok(bought, saleOf({ ticker: tk("TCK"), units: 2 }));
-        assert.match(reason(sold, saleOf({ ticker: tk("TCK") }), earlier), /in portfolio\.md and an earlier file$/);
+        assert.match(reason(sold, saleOf({ ticker: tk("TCK") }), earlier), /in the store and an earlier file$/);
       });
 
       it("is worked out only for a refusal that names it", () => {

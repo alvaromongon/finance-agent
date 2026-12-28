@@ -190,8 +190,8 @@ describe("planSale: an amount too large to count in cents, or entry units of 0, 
     };
     const none = refusal(() => planSale([], sale(1), new Map()));
     const tooMany = refusal(() => planSale([lot("a", 2)], sale(3), new Map()));
-    assert.match(none.message, /no open lots for TCK in portfolio\.md$/);
-    assert.match(tooMany.message, /only 2 are open in portfolio\.md$/);
+    assert.match(none.message, /no open lots for TCK in the store$/);
+    assert.match(tooMany.message, /only 2 are open in the store$/);
     assert.match(none.named("command 1 of this batch"), /in command 1 of this batch$/);
     assert.match(tooMany.named("command 1 of this batch"), /open in command 1 of this batch$/);
   });

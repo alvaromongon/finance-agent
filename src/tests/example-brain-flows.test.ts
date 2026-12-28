@@ -116,9 +116,10 @@ describe("every flow runs on the example brain", () => {
     await import("../decisions-evaluate.js");
     const file = join(dir, "logs", "decisions-evaluation.md");
     // The command exposes nothing to await: wait for the file, up to a deadline no slow runner reaches.
-    const deadline = Date.now() + 30_000;
+    // performance.now(), not Date.now(): the suite mocks Date, so it does not move.
+    const deadline = performance.now() + 30_000;
     let written = "";
-    while (written === "" && Date.now() < deadline) {
+    while (written === "" && performance.now() < deadline) {
       written = await readFile(file, "utf8").catch(() => "");
       if (written === "") await new Promise((resolve) => setTimeout(resolve, 10));
     }
