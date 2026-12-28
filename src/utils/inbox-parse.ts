@@ -391,7 +391,7 @@ function readCommand(raw: unknown): Command | Unread {
       ...(arrived ? { received: money(arrived.value, arrived.currency) } : {}),
       ...(rate !== undefined ? { rate } : {}),
       ...(costs ? { costs: money(costs.value, out.currency) } : {}),
-      ...(when ? { date: when } : {}),
+      ...(when !== undefined ? { date: when } : {}),
     };
   }
 

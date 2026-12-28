@@ -384,6 +384,7 @@ describe("inbox format", () => {
     it("refuses an empty or invalid date on every command that takes one", () => {
       for (const command of [
         "command: deposit\namount: 5 EUR",
+        "command: convert\namount: 100 EUR\nrate: 1.1",
         "command: set_stop\nticker: TCK\nprice: 9 USD",
         "command: clear_stop\nticker: TCK",
       ]) {
