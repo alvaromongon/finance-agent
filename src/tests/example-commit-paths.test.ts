@@ -17,6 +17,10 @@ const EXAMPLES = join(import.meta.dirname, "..", "..", "examples");
  */
 const STATE = /(?:^|[\s/])(?:portfolio\.md|watchlist\.md|state(?!\/config\/)(?=\/|\s|$))/;
 
+/** A path that names a whole folder of the root (`.`, `finance-agent/`, `finance-agent/*`): state is inside it. */
+const BROAD = /^(?:\.\/)?(?![^/]*\.md$)[^/]+(?:\/[.*]?)?$/;
+const holdsState = (path: string) => STATE.test(path) || BROAD.test(path);
+
 /**
  * What a routine prompt adds and commits, one list of paths per commit, and what it does that the lists cannot vouch
  * for: a `git add` without `-- <paths>` or split over lines, a `git commit` that stages by itself.
@@ -53,7 +57,7 @@ export function committedPaths(workflow: string): { paths: string[]; statePaths:
 /** The state paths of `paths` that no entry of `statePaths` covers (itself, or a folder above it). */
 export function unguarded({ paths, statePaths }: { paths: string[]; statePaths: string[] }): string[] {
   return paths.filter(
-    (path) => STATE.test(path) && !statePaths.some((s) => path === s || (s.endsWith("/") && path.startsWith(s))),
+    (path) => holdsState(path) && !statePaths.some((s) => path === s || (s.endsWith("/") && path.startsWith(s))),
   );
 }
 
@@ -67,11 +71,7 @@ describe("example commit paths", () => {
     for (const file of files) {
       const { commits, offences } = routineCommits(await readFile(join(dir, file), "utf8"));
       assert.deepEqual(offences, [], file);
-      assert.deepEqual(
-        commits.flat().filter((path) => STATE.test(path)),
-        [],
-        `${file} commits state`,
-      );
+      assert.deepEqual(commits.flat().filter(holdsState), [], `${file} commits state`);
     }
   });
 
@@ -157,6 +157,19 @@ jobs:
           paths: a/watchlist.md
 `);
       assert.deepEqual(steps.map(unguarded), [[], ["a/state/x.json"], ["a/watchlist.md"]]);
+    });
+
+    it("count a path broad enough to hold state as state", () => {
+      for (const path of [".", "./", "*", "finance-agent", "finance-agent/", "finance-agent/.", "finance-agent/*"]) {
+        assert.ok(holdsState(path), path);
+        assert.deepEqual(unguarded({ paths: [path], statePaths: [] }), [path]);
+        const { commits } = routineCommits(`git add -A -- ${path}\ngit commit -m "x"`);
+        assert.ok(commits.flat().some(holdsState), path);
+      }
+      for (const path of ["finance-agent/logs/", "finance-agent/state/config/", "finance-agent/screening-log.md"]) {
+        assert.ok(!holdsState(path), path);
+      }
+      assert.deepEqual(unguarded({ paths: ["a/"], statePaths: ["a/state/"] }), ["a/"]);
     });
 
     it("name each state path that state-paths does not cover", () => {
