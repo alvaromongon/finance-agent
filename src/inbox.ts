@@ -5,7 +5,13 @@ import { openEscalationsOf } from "./inbox-escalations.js";
 import { awaitingOf, sha256 } from "./inbox-rejected.js";
 import { moveBatch, readApplied, readInbox, readRejected } from "./inbox-store.js";
 import { readStoreIfAny, saveStore, emptyStore, type PortfolioStore } from "./portfolio-store.js";
-import { appendDecisions, readDecisionHistory, readPendingEscalations, readRulesVersion } from "./vault-io.js";
+import {
+  appendDecisions,
+  readDecisionHistory,
+  readDecisionHistoryAndSkipped,
+  readPendingEscalations,
+  readRulesVersion,
+} from "./vault-io.js";
 import { config } from "./config.js";
 import { YahooFinanceProvider } from "./providers/yahoo-finance.js";
 import { validateDecision, type Decision } from "./decisions.js";
@@ -150,8 +156,13 @@ async function plan(
   now: Date,
   atrSource?: PriceSource,
 ): Promise<Plan> {
-  const [history, rulesVersion, { batches: rejected, problems: rejectedProblems }, pending] = await Promise.all([
-    readDecisionHistory(),
+  const [
+    { decisions: history, unreadableArchive },
+    rulesVersion,
+    { batches: rejected, problems: rejectedProblems },
+    pending,
+  ] = await Promise.all([
+    readDecisionHistoryAndSkipped(),
     readRulesVersion().catch((err) => {
       if (mustKnowRules) throw err;
       return "";
@@ -177,6 +188,7 @@ async function plan(
     entry: await entryContext(toRun, history, atrSource),
     today: now.toISOString().slice(0, 10),
     ...(ledger !== undefined ? { ledger } : {}),
+    ...(unreadableArchive !== undefined ? { unreadableArchive } : {}),
     ...(startingOf(store) !== undefined ? { starting: startingOf(store)! } : {}),
   });
   return {

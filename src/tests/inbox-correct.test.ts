@@ -4,7 +4,7 @@
  * original, which stays in the log, and a correction that would leave a later sale without lots or the cash below
  * zero is refused. Temporary vault, no network.
  */
-import { describe, it, before, after, beforeEach, mock } from "node:test";
+import { describe, it, before, after, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -205,5 +205,74 @@ describe("the correct command", () => {
     const result = await inbox.checkInbox(new Date("2026-11-21T09:00:00Z"));
     assert.equal(result.exitCode, 1);
     assert.match(result.lines.join("\n"), /goes in a batch of corrections only/);
+  });
+
+  describe("an archive in DECISIONS_ARCHIVE_DIR that cannot be listed", () => {
+    afterEach(() => {
+      delete process.env.DECISIONS_ARCHIVE_DIR;
+    });
+
+    /** Moves the lines `pick` chooses out of the live log into a quarter of `archive/`, as the owner's archiving does. */
+    async function archive(pick: (line: Decision) => boolean): Promise<void> {
+      const lines = await log();
+      const jsonl = (kept: Decision[]) => kept.map((l) => `${JSON.stringify(l)}\n`).join("");
+      await mkdir(dir("archive"), { recursive: true });
+      await writeFile(dir("archive", "decisions-2026-Q4.jsonl"), jsonl(lines.filter(pick)), "utf8");
+      await writeFile(dir("logs", "decisions.jsonl"), jsonl(lines.filter((l) => !pick(l))), "utf8");
+    }
+
+    async function refusedNamingTheArchive(command: string): Promise<void> {
+      const missing = dir("not-mounted");
+      process.env.DECISIONS_ARCHIVE_DIR = missing;
+      const before = await snapshot();
+      await writeFile(dir("inbox", "2026-11-25-fix.yaml"), batch(command), "utf8");
+      const reason = `the archive in DECISIONS_ARCHIVE_DIR ${JSON.stringify(missing)} could not be read (does not exist)`;
+      for (const run of [inbox.checkInbox, inbox.ingestInbox]) {
+        const result = await run(new Date("2026-11-25T09:00:00Z"));
+        const output = result.lines.join("\n");
+        assert.equal(result.exitCode, 1, output);
+        assert.ok(output.includes(reason), output);
+        assert.match(output, /1 error\(s\)|Rejected 1 batch/);
+        assert.doesNotMatch(output, /changes nothing in the record|no applied record has the id/);
+      }
+      const after = await snapshot();
+      for (const file of ["/state/portfolio.json", "/logs/decisions.jsonl"])
+        assert.equal(after[file], before[file], file);
+    }
+
+    it("refuses the correction of an archived buy, naming the variable and the cause", async () => {
+      const ids = await history();
+      await archive((l) => l.id === ids.entry);
+      await refusedNamingTheArchive(FIX(ids.entry, "units: 8"));
+    });
+
+    it("refuses the correction of an archived deposit", async () => {
+      const ids = await history();
+      await archive((l) => l.id === ids.deposit);
+      await refusedNamingTheArchive(FIX(ids.deposit, "amount: 3000 EUR"));
+    });
+
+    it("refuses a correction after an earlier one of an archived deposit", async () => {
+      const ids = await history();
+      await archive((l) => l.id === ids.deposit);
+      process.env.DECISIONS_ARCHIVE_DIR = dir("archive");
+      assert.equal((await correct("2026-11-21-fix.yaml", FIX(ids.deposit, "amount: 3000 EUR"))).exitCode, 0);
+      await refusedNamingTheArchive(FIX(ids.exit, "price: 120 EUR"));
+    });
+
+    it("applies the correction of an archived record when the archive is readable", async () => {
+      const ids = await history();
+      await archive((l) => l.id === ids.deposit);
+      process.env.DECISIONS_ARCHIVE_DIR = dir("archive");
+      const result = await correct("2026-11-21-fix.yaml", FIX(ids.deposit, "amount: 3000 EUR"));
+      assert.equal(result.exitCode, 0, JSON.stringify(result));
+    });
+
+    it("applies a batch without a correction as before", async () => {
+      await history();
+      process.env.DECISIONS_ARCHIVE_DIR = dir("not-mounted");
+      const result = await correct("2026-11-21-deposit.yaml", DEPOSIT("100 EUR"));
+      assert.equal(result.exitCode, 0, JSON.stringify(result));
+    });
   });
 });

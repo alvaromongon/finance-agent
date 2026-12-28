@@ -504,7 +504,9 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
      [corrections](glossary.md#correction) (`correct` commands, alone in the file) is not applied command by command: the
      batches of `inbox/applied/` are applied again in order with each corrected record in place of the original, over the
      silos and the watchlist as the store began (empty silos if it began empty), through the same runner and validation as
-     the original commands, so every later sale and cash movement is judged against it. If the replay refuses anywhere (an
+     the original commands, so every later sale and cash movement is judged against it. It needs the archived quarters:
+     with `DECISIONS_ARCHIVE_DIR` set and not listable, the correction batch is refused, naming the variable and the
+     cause. If the replay refuses anywhere (an
      id that is not in the log, a later sale without lots, cash below zero) the whole correction batch is rejected with
      that reason and nothing changes. Otherwise the store takes the rebuilt lots, cash and positions, and the log gets a
      `correction` line per line that changes, each pointing at its original, which stays.

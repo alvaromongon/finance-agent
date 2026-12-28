@@ -160,13 +160,15 @@ record counts no longer add up and the live file is not replaced. A refusal can 
 Set `DECISIONS_ARCHIVE_DIR` to the absolute path of the directory holding the `decisions-*.jsonl`
 files (see [`.env.example`](../.env.example)). `npm run decisions:evaluate` (the
 [SLO](glossary.md#sli-and-slo) report and the [silo](glossary.md#silo) reconstruction, which need
-the whole history), `npm run decisions:chart`, `npm run decision:record` and `npm run inbox:ingest` read it: they load the
+the whole history), `npm run decisions:chart`, `npm run decision:record`, `npm run inbox:check` and `npm run inbox:ingest` read it: they load the
 archived files in name order and then the live file. A line that does not validate is skipped with
 a warning naming the file and line.
 
 **Where it must be set.** Where you want the full history: your `decisions:evaluate` and
-`decisions:chart` runs, including the CI that runs them. `decision:record` and `inbox:ingest` use it when it is
-there. `decision:record` needs it in one case only: an `adjust_stop` whose explicit `related_id` is an archived
+`decisions:chart` runs, including the CI that runs them, and wherever a `correct` batch is checked or ingested once
+you have archived. `decision:record` and `inbox:ingest` use it when it is there. A
+[correction](glossary.md#correction) needs a set archive to be readable: when the directory cannot be listed,
+`inbox:check` and `inbox:ingest` refuse a batch with `correct`, naming the variable and the cause. `decision:record` needs it in one case only: an `adjust_stop` whose explicit `related_id` is an archived
 proposal is refused when the archive is not readable. `inbox:ingest` records a sale without it, except for a lot
 whose earlier exits are in an archive made with an earlier version of this program (see above).
 
