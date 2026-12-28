@@ -59,10 +59,19 @@ The work queue stops working on a ticket — leaves its branch/PR as-is, relabel
 
 - tests don't stabilize after 3 attempts,
 - acceptance criteria turn out ambiguous mid-implementation,
-- the change touches a sensitive area — trading rules and position sizing (`src/utils/sizing.ts`, eligibility, setups, stops), the input data format and its `schema_version`, secrets and email delivery, CI and the reusable workflows —
-  not listed in the brief's _Sensitive areas_,
+- the change touches a [sensitive area](#sensitive-areas) not listed in the brief's _Sensitive areas_,
 - the issue lacks the `ready-for-agent` label or still has an open blocker,
 - the review fix round didn't produce a clean review.
+
+## Sensitive areas
+
+- **Trading rules and position sizing**: `src/utils/sizing.ts`, eligibility, setups and stops.
+- **The input data format and its `schema_version`**: everything [`docs/input-format.md`](../input-format.md) describes,
+  so also the decision log, the configuration files, and the state and telemetry files the engine writes. A change to
+  which files or values a command accepts or refuses counts, even when no column or field changes.
+- **Secrets and email delivery**: a new token or credential counts, also when only CI uses it.
+- **CI and the reusable workflows**: `.github/`, and also `examples/workflows/` and `examples/routines/`, which users
+  copy to their data repository and run there.
 
 ## Overrides for this repo
 
