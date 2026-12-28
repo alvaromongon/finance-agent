@@ -88,6 +88,8 @@ export interface RunContext {
    * `correct` command replays. Absent, a correction cannot be checked and is refused for that.
    */
   ledger?: readonly LedgerFile[];
+  /** `DECISIONS_ARCHIVE_DIR` is set and could not be listed: the history lacks its quarters, so a `correct` is refused. */
+  unreadableArchive?: { dir: string; cause: string };
   /** The silos before the first batch, from `portfolio.md` (the store's `starting`): what the ledger is replayed over. Absent: empty ones. */
   starting?: InboxState;
   /** A replay's own: the commands it runs in place of the ones a file holds (by file name, then command position). */
@@ -119,6 +121,7 @@ export interface Earlier {
   today: string;
   /** The batches applied before the run and the clean files of the run so far, in order; see `RunContext.ledger`. */
   ledger?: readonly LedgerFile[];
+  unreadableArchive?: RunContext["unreadableArchive"];
   starting?: InboxState;
   /** The file under check: a replay's pins are of one file. */
   name?: string;
@@ -895,6 +898,16 @@ function checkCorrections(state: InboxState, parsed: ParsedBatch, earlier: Earli
       );
   }
   const [firstAt] = corrections;
+  // The replay names each record by the id the log holds: without the archived quarters it would give another reason.
+  if (earlier.unreadableArchive !== undefined) {
+    const { dir, cause } = earlier.unreadableArchive;
+    fail(
+      firstAt?.command ?? null,
+      firstAt?.line ?? null,
+      `a correction cannot be checked: the archive in DECISIONS_ARCHIVE_DIR ${quoted(dir)} could not be read (${printable(cause)})`,
+    );
+    return rejected();
+  }
   if (earlier.ledger === undefined) {
     fail(
       firstAt?.command ?? null,
@@ -1235,6 +1248,7 @@ export function runFiles(state: InboxState, files: readonly InboxFile[], run: Ru
       entry: run.entry,
       today: run.today,
       ...(ledger !== undefined ? { ledger } : {}),
+      ...(run.unreadableArchive !== undefined ? { unreadableArchive: run.unreadableArchive } : {}),
       ...(run.starting !== undefined ? { starting: run.starting } : {}),
       name,
       appliedInRun,
