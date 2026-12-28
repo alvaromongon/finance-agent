@@ -718,7 +718,7 @@ export function buildDecision(fields: Omit<Decision, "id"> & { id?: string }): D
   return validateDecision(clean);
 }
 
-/** The watchlist.md horizon arrives untyped: outside short|medium it is not recorded. */
+/** The watchlist's horizon arrives untyped: outside short|medium it is not recorded. */
 export function asHorizon(h: unknown): Horizon | undefined {
   return HORIZONS.includes(h as Horizon) ? (h as Horizon) : undefined;
 }

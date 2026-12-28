@@ -264,7 +264,7 @@ describe("the portfolio state port", () => {
       await seed();
       await writeFile(storeFile(), "{ not json", "utf8");
       const [, warned] = await quiet(() => store.recordPrices("USD", TCK_AT_110));
-      assert.match(warned.join("\n"), /prices not updated/);
+      assert.match(warned.join("\n"), /\[portfolio-store\] WARNING: prices not updated/);
       await assert.rejects(() => stat(telemetryFile()), { code: "ENOENT" });
     });
   });
@@ -306,6 +306,7 @@ describe("the portfolio state port", () => {
       const read = await store.readPortfolio("USD");
       assert.equal(read.staleness.stale, true);
       assert.equal(read.staleness.asOf, "2020-01-01");
+      assert.match(staleWarnings().join("\n"), /^\[portfolio-store\] WARNING: /);
       assert.match(
         staleWarnings().join("\n"),
         /the USD silo's latest snapshot is from 2020-01-01, \d+ days ago: it is stale/,

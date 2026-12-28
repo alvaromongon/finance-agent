@@ -35,6 +35,9 @@ jobs:
       SMTP_PASS: ${{ secrets.SMTP_PASS }}
 
   commit:
+    # What a handoff heartbeat writes: decision logs and pending escalations (logs/), the last prices (telemetry/ and
+    # the view portfolio.md) and the batch of stops the engine proposes (inbox/: a new file with set_stop commands,
+    # never state; inbox.yml applies it). Change the finance-agent/ prefix together with data-path.
     needs: heartbeat
     runs-on: ubuntu-latest
     permissions:

@@ -3,7 +3,8 @@
 // Configuration (the screening universe, the strategy, the portfolio policy and the prompts) stays in hand-edited files,
 // but a bad edit must not stop the engine, risk watch above all (ADR-0015). So a file is validated each time it is
 // read: a valid one is copied by the engine to `state/config/<file>` (the *last valid configuration*, written only
-// here and committed with the rest of the state, so it survives a fresh CI checkout), and an invalid one is refused
+// here and committed by every flow that saves it, the inbox with the state and the others in their own commits, outside
+// the state compare-and-swap, so it survives a fresh CI checkout), and an invalid one is refused
 // with every error (file, field, reason) while the engine goes on over that copy. With no copy yet (the first run) an
 // invalid file is refused, and a flow that needs it fails with the errors; the heartbeat has done its stop check by then.
 //

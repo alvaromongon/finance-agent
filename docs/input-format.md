@@ -57,6 +57,9 @@ The exceptions to that rule are owner-approved, each in the issue it names:
 - A `deposit` dated after the day of the run is refused, without a `schema_version` bump or a migration. The owner
   confirmed this exception on 2026-12-15, in the review of PR #241; the item was on the
   [#204](https://github.com/alvaromongon/finance-agent/issues/204) list.
+- A batch that leaves a lot it opened with an initial stop at or above its entry price is refused, where it was accepted
+  before, without a version bump or a migration ([#159](https://github.com/alvaromongon/finance-agent/issues/159),
+  2026-11-10).
 - The inbox and the store are new formats with no earlier version, so they ship without a migration
   ([#124](https://github.com/alvaromongon/finance-agent/issues/124) › _Decisions_).
 
@@ -163,7 +166,7 @@ it. What it still records is the log line of a stop adjustment (`adjust_stop`), 
   "closed_escalations": [],
   "silos": {
     "EUR": {
-      "synced_at": "2026-11-12T09:00:00.000Z",
+      "synced_at": "2026-11-13T09:00:00.000Z",
       "reconciled": {
         "date": "2026-11-12",
         "recorded_on": "2026-11-13",

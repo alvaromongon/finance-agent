@@ -374,6 +374,8 @@ describe("a ticker on several Positions rows is named up front (#68)", () => {
     const messages = lotsMismatches(p, [entry("a", "TCK")]);
     assert.equal(messages.length, 1, JSON.stringify(messages));
     assert.match(messages[0], /^portfolio\.md \(USD\): TCK is on 2 rows of "## USD — Positions"/);
+    assert.doesNotMatch(messages[0], /merge/);
+    assert.match(messages[0], /editing portfolio\.md changes nothing \(it is a generated view\)$/);
     assert.deepEqual(volumeMismatches(p), messages, "the heartbeat warns of it too, from the portfolio alone");
   });
 

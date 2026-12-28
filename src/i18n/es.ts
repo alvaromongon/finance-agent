@@ -141,18 +141,16 @@ export const es: Messages = {
     ],
     breachOutroStopWaiting: [`Un stop que el motor haya propuesto ya espera allí como \`set_stop\`.`],
     lotsIntro: [
-      `## \`portfolio.md\`: problema con los lotes`,
+      `## Problema con los lotes`,
       ``,
       `Los lotes no concuerdan con \`Positions\` o con el registro de decisiones. El`,
       `heartbeat sigue vigilando tus posiciones (stops, \`Volume\`, \`Avg price\`), pero la evaluación no se`,
-      `ejecuta hasta que se corrija:`,
+      `ejecuta hasta que se corrija con un lote de comandos en \`inbox/\`:`,
       ``,
     ],
     lotsOutro: [
       ``,
-      `Corrige los lotes con un lote de comandos en \`inbox/\` (un comando \`correct\` o \`split\`; \`docs/input-format.md\`). Solo mientras no`,
-      `exista \`state/portfolio.json\` se corrige \`Lots\` a mano: cada \`Volume\` debe ser la suma de las \`Units\` de sus lotes y cada`,
-      `\`Entry id\` una entrada del registro (\`logs/decisions.jsonl\`).`,
+      `Corrige los lotes con un lote de comandos en \`inbox/\` (un comando \`correct\` o \`split\`; \`docs/input-format.md\`).`,
     ],
     noStopIntro: [
       `## Posiciones sin stop`,
@@ -630,8 +628,8 @@ export const es: Messages = {
     ],
     footer: [
       "Este es un resumen automático del Finance Agent.",
-      "Los valores añadidos ya están en watchlist.md y serán monitorizados en el próximo heartbeat.",
-      "NOTA: La inclusión en watchlist es automática; revisa y ajusta umbrales si es necesario.",
+      "Los valores añadidos quedan propuestos en inbox/ y se vigilarán cuando se aplique el lote.",
+      "NOTA: Revisa y ajusta umbrales si es necesario.",
     ],
   },
 

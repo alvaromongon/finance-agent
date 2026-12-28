@@ -115,10 +115,12 @@ describe("every flow runs on the example brain", () => {
     // The real command: it runs main() on import and writes the file.
     await import("../decisions-evaluate.js");
     const file = join(dir, "logs", "decisions-evaluation.md");
+    // The command exposes nothing to await: wait for the file, up to a deadline no slow runner reaches.
+    const deadline = Date.now() + 30_000;
     let written = "";
-    for (let attempt = 0; attempt < 50 && written === ""; attempt++) {
+    while (written === "" && Date.now() < deadline) {
       written = await readFile(file, "utf8").catch(() => "");
-      if (written === "") await new Promise((resolve) => setImmediate(resolve));
+      if (written === "") await new Promise((resolve) => setTimeout(resolve, 10));
     }
     assert.ok(written.trim().length > 0, "the evaluation file is not empty");
     assert.notEqual(process.exitCode, 1, "the command did not fail");

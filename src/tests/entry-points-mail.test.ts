@@ -22,7 +22,10 @@ function run(script: string, args: string[], env: Record<string, string>, vault:
     "ALERT_EMAIL_TO",
     "MAIL_TRANSPORT",
     "MAIL_REQUIRE_DELIVERY",
+    "SMTP_HOST",
+    "SMTP_PORT",
     "ANTHROPIC_API_KEY",
+    "ANTHROPIC_BASE_URL",
   ]) {
     delete clean[k];
   }

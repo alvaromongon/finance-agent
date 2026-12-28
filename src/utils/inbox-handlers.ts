@@ -1117,7 +1117,7 @@ export interface InitialStopBreach {
   entryPrice: number;
   /** The stop the position ends the batch with, which is the lot's initial stop. */
   stop: number;
-  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, `portfolio.md` holds it. */
+  /** Who set that stop (see `StopRecord`); `null`: nobody in the inbox, the store holds it. */
   setBy: StopSource | null;
 }
 

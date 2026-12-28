@@ -198,7 +198,7 @@ async function collect(currency: Currency, today: string, deps: HeartbeatDeps, d
     console.log(`[finance-agent] Crossed stop: ${digest.breaches.map((b) => b.ticker).join(", ")}`);
   }
 
-  // 2b'. Volume against the lots (ADR-0015), from portfolio.md alone: each lot names its ticker, so the
+  // 2b'. Volume against the lots (ADR-0015), from the portfolio alone: each lot names its ticker, so the
   // alerting path does not read the decision log. The checks that need the log run where it is read
   // (the evaluation). Unlike them, the heartbeat never refuses to run for a
   // mismatch: it must not switch off the stop alerts. It keeps watching the positions and

@@ -1,5 +1,5 @@
 // Mechanical watchlist exit (ADR-0012 §8): the only way a candidate leaves
-// watchlist.md, besides the Monday Briefing marking its thesis as invalidated.
+// the watchlist, besides the Monday Briefing marking its thesis as invalidated.
 // screening:prepare applies it with the run's ranking. Pure function: the
 // caller supplies the ranking, the bars and the dates added.
 import { config } from "../config.js";

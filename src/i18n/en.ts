@@ -145,18 +145,16 @@ export const en = {
     ],
     breachOutroStopWaiting: [`A stop the engine proposed is already waiting there as a \`set_stop\`.`],
     lotsIntro: [
-      `## \`portfolio.md\`: problem with the lots`,
+      `## Problem with the lots`,
       ``,
       `The lots do not match \`Positions\` or the decision log. The heartbeat keeps`,
       `watching your positions (stops, \`Volume\`, \`Avg price\`), but the evaluation refuses`,
-      `to run until it is fixed:`,
+      `to run until it is fixed with a batch in \`inbox/\`:`,
       ``,
     ],
     lotsOutro: [
       ``,
-      `Correct the lots with a batch in \`inbox/\` (a \`correct\` or a \`split\` command; \`docs/input-format.md\`). Only while there is no`,
-      `\`state/portfolio.json\` is \`Lots\` fixed by hand: each \`Volume\` must be the sum of the \`Units\` of its lots and every`,
-      `\`Entry id\` must be an entry of the log (\`logs/decisions.jsonl\`).`,
+      `Correct the lots with a batch in \`inbox/\` (a \`correct\` or a \`split\` command; \`docs/input-format.md\`).`,
     ],
     noStopIntro: [
       `## Positions without a stop`,
@@ -635,8 +633,8 @@ export const en = {
     ],
     footer: [
       "This is an automatic summary from the Finance Agent.",
-      "The added assets are already in watchlist.md and will be monitored in the next heartbeat.",
-      "NOTE: Adding to the watchlist is automatic; review and adjust thresholds if needed.",
+      "The assets added are proposed in inbox/ and will be watched once the batch is applied.",
+      "NOTE: Review and adjust thresholds if needed.",
     ],
   },
 

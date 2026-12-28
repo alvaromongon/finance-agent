@@ -102,7 +102,7 @@ function disagreements(result: ReplayResult, history: readonly Decision[]): Find
       continue;
     }
     const same = { ...line, id: held.id };
-    // A line with no date of its own (a deposit) took the day it was applied: that day is not told by the batch.
+    // A line whose command gave no date (a deposit without one) took the day it was applied: the batch does not tell that day.
     const undated = new Set(result.undated.has(line.id) ? [held.id] : []);
     for (const { patch } of patchesOf([same], log, undated)) {
       for (const [field, value] of Object.entries(patch)) {
@@ -142,7 +142,7 @@ export function planRepair(input: RepairInput): Repair {
       ]),
     );
   // A repair never silently empties the watchlist: the batches that changed it are replayed over the list the store began with, and
-  // when nothing tells that list the repair refuses (a store that never held the watchlist has no such batch).
+  // when nothing tells that list (no store reads, neither the current one nor its last readable copy) the repair refuses.
   const watching = applied.find((file) =>
     parseBatch(file.text).commands.some(({ command }) => command.kind === "watch" || command.kind === "stop_watching"),
   );

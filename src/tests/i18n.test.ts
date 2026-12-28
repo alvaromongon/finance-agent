@@ -308,12 +308,14 @@ describe("English heartbeat digest, lots section", () => {
     )!;
 
     assert.match(email.subject, /problem with the lots/);
-    assert.match(email.body, /## `portfolio\.md`: problem with the lots/);
+    assert.match(email.body, /## Problem with the lots/);
+    assert.doesNotMatch(email.body, /by hand/);
     const text = email.body.replace(/\s+/g, " ");
     assert.match(text, /The lots do not match `Positions` or the decision log\. The heartbeat keeps/);
+    assert.match(text, /the evaluation refuses to run until it is fixed with a batch in `inbox\/`:/);
     assert.match(
       text,
-      /Correct the lots with a batch in `inbox\/` \(a `correct` or a `split` command; `docs\/input-format\.md`\)\. Only while there is no `state\/portfolio\.json` is `Lots` fixed by hand: each `Volume` must be the sum of the `Units` of its lots and every `Entry id` must be an entry of the log/,
+      /Correct the lots with a batch in `inbox\/` \(a `correct` or a `split` command; `docs\/input-format\.md`\)\./,
     );
     assert.doesNotMatch(`${email.subject}\n${email.body}`, SPANISH);
   });

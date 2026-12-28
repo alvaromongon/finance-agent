@@ -117,8 +117,8 @@ export async function prepareBriefing(
     readConfiguration("portfolio-policy.md").then((policy) => policy ?? ""),
   ]);
 
-  // Cash and positions/watchlist of both silos (portfolio.md/watchlist.md are
-  // single files with EUR/USD sections, but vault-io exposes them per currency).
+  // Cash and positions/watchlist of both silos (the store holds both, and is
+  // read per currency).
   const [initialEur, initialUsd] = await Promise.all([
     readPortfolio("EUR").then((read) => read.portfolio),
     readPortfolio("USD").then((read) => read.portfolio),
@@ -293,7 +293,7 @@ export async function prepareBriefing(
  * frontmatter, applies the watchlist removals with the open-positions
  * guardrail and sends the summary email.
  *
- * It re-reads portfolio.md instead of taking prepare's snapshot: in handoff
+ * It re-reads the portfolio instead of taking prepare's snapshot: in handoff
  * mode it runs in a different process and the vault state rules (same
  * principle as buildSignal in pending.ts).
  */
