@@ -927,10 +927,7 @@ describe("inbox:check", () => {
         await drop("b.yaml", batch(sell(2)));
         await drop("c.yaml", batch(sell(1)));
         const { lines } = await checkInbox();
-        assert.match(
-          lines[0],
-          /^inbox\/c\.yaml: command 1.*no open lots for TCK in the store and an earlier file$/,
-        );
+        assert.match(lines[0], /^inbox\/c\.yaml: command 1.*no open lots for TCK in the store and an earlier file$/);
       });
 
       it("names the commands of the batch for a ticker they sold out, and not for another ticker", async () => {
