@@ -111,7 +111,6 @@ A test proves that an invalid batch or configuration leaves the state untouched 
 
 Accepted on 2026-12-29 by the owner, with the text brought up to date with what was built (correction and repair, the first deposit creating the silo, escalations kept in the state, the home of the last valid configuration). The success measure is still pending: it needs the 2 weeks after the work closes, so the confidence stays medium and the revisit conditions above stand. The result of the first slice (cash, buy and sale) against the expected fall is not recorded here.
 
-
 GitHub Actions keeps one running and one pending run per concurrency group, and a newer pending run cancels the older one (platform behaviour as understood on 2026-11-02, not tested here). That is why risk watch takes no shared lock.
 
 Doubt review (2026-11-02, fresh context, one round). Addressed: the shared concurrency group could cancel a heartbeat; "one writer" was false, since routines and the heartbeat also write state; one inbox file repeated the two-writer problem and blocked valid commands, which led to the inbox folder. Accepted, under _Bad_ consequences or _Confidence_: the figure does not prove the remedy; a repair path and the home of the last valid configuration are still to define. Rejected: the last-valid fallback alone, because it keeps the two writers.
