@@ -452,6 +452,8 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
   check. The check names the rejected batches awaiting an answer in a line of its own, which does not change the exit
   code.
 - **Applying** what it accepts is [`inbox:ingest`](#apply-the-inbox), which runs the same steps.
+- **Why**: [spec #124](https://github.com/alvaromongon/finance-agent/issues/124) and
+  [ADR-0018](decisions/0018-commands-are-the-only-way-to-change-state.md) (commands are the only way to change the state).
 
 ## Apply the inbox
 
@@ -550,6 +552,8 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 - **Never**: touches the stop check, waits for it or makes it wait (the compare-and-swap takes no lock and the
   heartbeat does not import it). The [heartbeat](#heartbeat) never runs a batch, so a rejected batch cannot stop it
   (it names it in its digest); it reads the state last applied, and a refused batch leaves it as it was.
+- **Why**: [spec #124](https://github.com/alvaromongon/finance-agent/issues/124) and
+  [ADR-0018](decisions/0018-commands-are-the-only-way-to-change-state.md) (commands are the only way to change the state).
 
 ## Repair the state
 
@@ -568,6 +572,8 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 - **Ends with**: exit 0 when the store is as the audit trail gives it, 1 when it refused or another run committed state meanwhile
   (run it again). With `STATE_COMMIT=git` the run is one [compare-and-swap](glossary.md#compare-and-swap) like the inbox's.
 - **Never**: edits a batch or a line of the log, repairs the configuration, empties the watchlist or deletes history.
+- **Why**: [spec #124](https://github.com/alvaromongon/finance-agent/issues/124) and
+  [ADR-0018](decisions/0018-commands-are-the-only-way-to-change-state.md) (commands are the only way to change the state).
 
 ## Evaluate decisions
 
