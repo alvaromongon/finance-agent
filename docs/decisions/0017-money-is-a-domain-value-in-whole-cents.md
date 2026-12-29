@@ -1,6 +1,6 @@
 ---
-status: Proposed
-date: 2026-10-25
+status: Accepted
+date: 2026-12-29
 decision-makers: Repository owner
 ---
 
@@ -98,5 +98,7 @@ Unit tests of the money rules including a property test (random totals and weigh
 - Bad: the inline tolerances stay, and the dust limit stays documented wrongly.
 
 ## More information
+
+Accepted on 2026-12-29 by the owner. Checked in the sources that day (measured by a text search, tests excluded): no cent tolerance is written inline as a literal, and the only cast to the money type is the one inside its constructor module.
 
 Doubt review: not run. This record was written inside a subagent, which cannot launch the fresh-context reviewer; the pull request review stands in for it.

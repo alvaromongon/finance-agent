@@ -1,6 +1,6 @@
 ---
-status: Proposed
-date: 2026-10-25
+status: Accepted
+date: 2026-12-29
 decision-makers: Repository owner
 ---
 
@@ -37,7 +37,7 @@ Chosen option: "branded type made only by parsing", because it is the only one w
 - Every boundary that reads a ticker parses it: the owner's `decision:record` input, `portfolio.md` (`Positions` and `Lots`), the decision log (live and archived), the watchlist, the screening universe and log, the pending files, the analyst's and the briefing's JSON, the command-line arguments and the benchmark configuration. A value that does not parse is never accepted, and what happens next follows [ADR-0015](0015-open-lots-live-in-the-portfolio.md) ("a typo must never switch off stop alerts"): in general, a row or entry whose ticker does not parse is skipped with a warning by the tolerant readers (the heartbeat, the pending-file resolution, the Monday briefing, the weekly screening), while some commands, those that must not act on a file they cannot fully read, refuse it, naming the file and the row. A decision-log line (live or archived) that does not validate, a ticker that does not parse among the reasons, is skipped with a console warning by every reader, and the decision evaluation also lists it in its report, with the file, the line number and the reason. A benchmark whose ticker does not parse is dropped from its decision-log line with a console warning, and the decision is kept.
 - Reading is case-insensitive and writing is upper case: a ticker written in lower case in `portfolio.md` or in the log reads as its upper-case value, and a row the engine writes carries the canonical ticker.
 - File names and slugs derived from a ticker come from one place, and keep the names the engine already writes.
-- Money (amount, price, units, with their rounding and currency) is the next value to follow this pattern, in its own change. Until then it stays a number.
+- Money followed this pattern in its own decision, [ADR-0017](0017-money-is-a-domain-value-in-whole-cents.md), for amounts only: prices and units stay plain numbers.
 
 **What we give up**: every place that builds a domain object from untyped data must call a parser, and tests build tickers through the same parsing; a ticker outside the pattern (an Indian ticker such as `M&M.NS`) is skipped by the readers that carry on (and refused by some commands) until the pattern is widened by a decision of its own. The simple option (normalize at each comparison) is not enough because it leaves 42 places that each have to remember to do it, which is how the defect arose.
 
@@ -83,6 +83,8 @@ Unit tests of the parsing (accepted and refused values, canonical form) and a co
 - Bad: the disagreement between the check and the writers stays, in whichever direction it is resolved.
 
 ## More information
+
+Accepted on 2026-12-29 by the owner. Checked in the sources that day (measured by a text search, tests excluded): the two casts named under _Consequences_ are still the only ones, and one line outside the parsing trims and upper-cases a ticker by hand, the reader of company names in `src/utils/company-names.ts`, which only looks up a display name.
 
 The ticker pattern comes from the Yahoo Finance symbols the engine reads (upper case, with `-`, `.`, `^` and `=`), checked in the sources on 2026-10-25. That Yahoo answers a lower-case symbol with the same instrument was not assumed: the engine now sends only upper-case symbols, and the check against the provider is recorded in the pull request.
 
