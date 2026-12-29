@@ -1,6 +1,6 @@
 ---
-status: Proposed
-date: 2026-11-02
+status: Accepted
+date: 2026-12-29
 decision-makers: Repository owner
 ---
 
@@ -40,12 +40,13 @@ The owner keeps the state by hand in Markdown files that the engine also writes.
 
 Chosen option: "Inbox folder of command batches, with engine-owned state", because it gives state one way in, keeps a bad batch from affecting any other, and lets a person, an AI or a scheduled routine submit work the same way.
 
-- **Commands**: a fixed set of user actions. Each has its own pure handler, which takes the state and the command and returns the new state or an error. Handlers run over an in-memory copy and the state is saved once, so a batch applies whole or not at all.
+- **Commands**: a fixed set of user actions. Each has its own pure handler, which takes the state and the command and returns the new state or an error. Handlers run over an in-memory copy and the state is saved once, so a batch applies whole or not at all. A mistaken record is fixed by a `correct` command that appends a correction pointing at the original, never by editing the log, and a corrupt state is rebuilt by an audited repair that replays the applied batches.
+- **First state and pending escalations**: the first deposit creates a silo, so no hand-edited file seeds the state. Whether an escalation is open or closed is kept in the state, written only by a command, over the pending files the engine writes as telemetry.
 - **Inbox**: one file per batch. The engine never edits it: it moves it to `applied/` or, with the line and the reason, to `rejected/`, and the digest reports a rejection. Batches apply in file-name order.
 - **Public entries**: `check` and `ingest` only. `check` is `ingest` without the save, so it simulates the whole batch rather than reading its syntax.
 - **State and telemetry**: state changes only through commands, and a stop raised by the engine is a command too. Prices, logs and sent markers are telemetry that the engine writes directly. Routines submit commands and no longer commit state.
 - **Trigger and concurrency**: any trigger is valid as long as state writes never overlap. Stop detection reads the last commit and takes no lock. Only the state write is serialized, with the push to the data repository acting as a compare-and-swap with retry.
-- **Configuration**: the screening universe, strategy, portfolio policy and prompts stay in hand-edited files, validated when they change. The engine works on the last valid version, so a bad edit never stops risk watch. The last valid version lives in the engine's state in the data repository (`state/config/`, written only by the engine and committed by every flow that saves it, outside the state compare-and-swap when the flow writes no state), so it survives a fresh CI checkout (#142).
+- **Configuration**: the screening universe, strategy, portfolio policy and prompts stay in hand-edited files, validated when they change. The engine works on the last valid version, so a bad edit never stops risk watch. The last valid version lives in the engine's state in the data repository (`state/config/`, written only by the engine and committed by every flow that saves it, outside the state compare-and-swap when the flow writes no state), so it survives a fresh CI checkout, and every run warns while it is in use.
 
 **What we give up**: state can no longer be fixed by editing a file; instant feedback, except through `check`; reading the state files directly in a notes app, which get generated read-only views instead; and the input format, which changes without a migration because the first customer starts from scratch. Order between batches rests on file names.
 
@@ -61,8 +62,8 @@ Chosen option: "Inbox folder of command batches, with engine-owned state", becau
 - Good: a bad batch affects only itself, and `applied/` and `rejected/` are an audit trail.
 - Good: no file is shared between the owner and the engine, so there are no conflicts over the input.
 - Bad: a buy in a rejected batch is not watched until the owner fixes it, so a rejection must be visible in every digest.
-- Bad: a corrupt state has no hand repair, so a documented and audited repair path is needed.
-- Bad: "last valid configuration" needs a home and a warning while it is stale.
+- Bad: a corrupt state has no hand repair; the audited repair is the only way, and it refuses when the log cannot be replayed.
+- Bad: a stale "last valid configuration" keeps the engine on old settings until someone reads the warning.
 - Bad: the state write can lose a race and must retry; a run that keeps losing delays state, not stop detection.
 - Bad: the new format is public, so later changes need a version and a migration again.
 
@@ -107,6 +108,8 @@ A test proves that an invalid batch or configuration leaves the state untouched 
 - Bad: the cost grows with every feature.
 
 ## More information
+
+Accepted on 2026-12-29 by the owner, with the text brought up to date with what was built (correction and repair, the first deposit creating the silo, escalations kept in the state, the home of the last valid configuration). The success measure is still pending: it needs the 2 weeks after the work closes, so the confidence stays medium and the revisit conditions above stand. The result of the first slice (cash, buy and sale) against the expected fall is not recorded here.
 
 GitHub Actions keeps one running and one pending run per concurrency group, and a newer pending run cancels the older one (platform behaviour as understood on 2026-11-02, not tested here). That is why risk watch takes no shared lock.
 
