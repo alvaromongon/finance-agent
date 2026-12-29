@@ -73,6 +73,15 @@ The work queue stops working on a ticket — leaves its branch/PR as-is, relabel
 - **CI and the reusable workflows**: `.github/`, and also `examples/workflows/` and `examples/routines/`, which users
   copy to their data repository and run there.
 
+## High impact
+
+A finding whose risk could cause any of these becomes a ticket however unlikely it is (the
+defaults: wrong money figures, lost or corrupted data, an exposed secret, a broken main flow).
+This repo adds:
+
+- **A run that ends green with an alert, briefing or screening summary not delivered**: nobody
+  learns that something is missing. A run that fails with a clear message does not count.
+
 ## Overrides for this repo
 
 None.
