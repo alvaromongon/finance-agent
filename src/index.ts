@@ -21,10 +21,10 @@ async function main(): Promise<void> {
   const currency = parseCurrency(process.argv.slice(2));
   console.log(`[finance-agent] Run ${currency} — ${new Date().toISOString()}`);
 
-  // fail-fast: if this environment requires delivery, check it before spending
+  // fail-fast: check that email can go out before spending
   // the run. An alert that does not go out is worse than a run that does not
   // run: the failed run shows red, the lost alert shows nowhere.
-  assertMailConfigured();
+  await assertMailConfigured();
 
   await runHeartbeat(currency, {
     provider: createMarketDataProvider(),

@@ -1,9 +1,8 @@
 /**
- * Email on/off (MAIL_TRANSPORT=none), the three cases a caller of the reusable
- * workflows can be in, all with MAIL_REQUIRE_DELIVERY=true as the workflows set it:
- *   - disabled: nothing is sent, each message is written to logs/emails/ and the run passes;
- *   - enabled without SMTP: the run fails;
- *   - enabled with SMTP: the email is sent.
+ * The mailer with email off (MAIL_TRANSPORT=none) and on (smtp):
+ *   - none: nothing is sent, each message is written to logs/emails/ and the run passes;
+ *   - smtp without settings: it fails, at startup and at delivery;
+ *   - smtp with settings: the email is sent.
  */
 import { describe, it, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
@@ -14,17 +13,8 @@ import nodemailer from "nodemailer";
 import { parseTicker } from "../ticker.js";
 import type { EngineTicket, Recommendation } from "../types.js";
 
-const ENV_KEYS = [
-  "MAIL_REQUIRE_DELIVERY",
-  "MAIL_TRANSPORT",
-  "SMTP_USER",
-  "SMTP_PASS",
-  "ALERT_EMAIL_TO",
-  "VAULT_PROJECT_DIR",
-] as const;
+const ENV_KEYS = ["MAIL_TRANSPORT", "SMTP_USER", "SMTP_PASS", "ALERT_EMAIL_TO", "VAULT_PROJECT_DIR"] as const;
 const savedEnv = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
-
-process.env.MAIL_REQUIRE_DELIVERY = "true";
 
 describe("mailer — email switched on or off", () => {
   let mailer: typeof import("../mailer.js");
@@ -57,17 +47,15 @@ describe("mailer — email switched on or off", () => {
     delete process.env.ALERT_EMAIL_TO;
   });
 
-  it("disabled: passes the startup check, sends nothing and reports the email as handled", async (t) => {
+  it("disabled: passes the startup check, sends nothing and does not throw", async (t) => {
     process.env.MAIL_TRANSPORT = "none";
     const createTransport = t.mock.method(nodemailer, "createTransport", () => {
       throw new Error("must not open a transport");
     });
     t.mock.method(console, "log", () => {});
 
-    assert.doesNotThrow(() => {
-      mailer.assertMailConfigured();
-    });
-    assert.equal(await mailer.sendSummaryEmail("subject", "body"), true);
+    await mailer.assertMailConfigured();
+    await mailer.sendSummaryEmail("subject", "body");
     assert.equal(createTransport.mock.callCount(), 0);
   });
 
@@ -76,7 +64,7 @@ describe("mailer — email switched on or off", () => {
     t.mock.method(console, "log", () => {});
     t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-07-18T12:34:56.789Z") });
 
-    assert.equal(await mailer.sendSummaryEmail("Heartbeat EUR: 2 alerts", "Body **Markdown**\n\n- one"), true);
+    await mailer.sendSummaryEmail("Heartbeat EUR: 2 alerts", "Body **Markdown**\n\n- one");
 
     assert.deepEqual(await reports(), ["20260718T123456-789Z-heartbeat-eur-2-alerts.md"]);
     assert.equal(
@@ -137,23 +125,20 @@ describe("mailer — email switched on or off", () => {
     );
   });
 
-  it("enabled without SMTP: fails up front and at delivery", async () => {
-    assert.throws(() => {
-      mailer.assertMailConfigured();
-    }, mailer.MailDeliveryError);
-    await assert.rejects(mailer.sendSummaryEmail("subject", "body"), mailer.MailDeliveryError);
+  it("enabled without SMTP: fails up front, naming every missing setting, and at delivery", async () => {
+    await assert.rejects(mailer.assertMailConfigured(), /needs SMTP_USER, SMTP_PASS, ALERT_EMAIL_TO/);
+    await assert.rejects(mailer.sendSummaryEmail("subject", "body"), /ALERT_EMAIL_TO/);
     assert.deepEqual(await reports(), []);
   });
 
-  it("enabled without SMTP and delivery not required: logs the body and writes no file", async (t) => {
-    delete process.env.MAIL_REQUIRE_DELIVERY;
-    t.after(() => {
-      process.env.MAIL_REQUIRE_DELIVERY = "true";
-    });
-    t.mock.method(console, "log", () => {});
-    t.mock.method(console, "warn", () => {});
+  it("enabled with SMTP: a send that fails throws and writes no file", async (t) => {
+    process.env.SMTP_USER = "agent@example.com";
+    process.env.SMTP_PASS = "test-password";
+    process.env.ALERT_EMAIL_TO = "owner@example.com";
+    const sendMail = () => Promise.reject(new Error("SMTP down"));
+    t.mock.method(nodemailer, "createTransport", () => ({ sendMail }));
 
-    assert.equal(await mailer.sendSummaryEmail("subject", "body"), false);
+    await assert.rejects(mailer.sendSummaryEmail("subject", "body"), /SMTP down/);
     assert.deepEqual(await reports(), []);
   });
 
@@ -165,10 +150,8 @@ describe("mailer — email switched on or off", () => {
     t.mock.method(nodemailer, "createTransport", () => ({ sendMail }));
     t.mock.method(console, "log", () => {});
 
-    assert.doesNotThrow(() => {
-      mailer.assertMailConfigured();
-    });
-    assert.equal(await mailer.sendSummaryEmail("subject", "body"), true);
+    await mailer.assertMailConfigured();
+    await mailer.sendSummaryEmail("subject", "body");
     assert.equal(sendMail.mock.callCount(), 1);
     assert.deepEqual(await reports(), []);
   });

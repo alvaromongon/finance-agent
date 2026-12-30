@@ -26,8 +26,8 @@ parentheses so a code comment that cites it can be found here.
 - **Starts with**: a schedule in the data repository, one run per [silo](glossary.md#silo) after
   its market closes (`npm run heartbeat:eu` and `heartbeat:us`, `--currency EUR|USD`).
 - **Steps**:
-  1. Check the mail configuration before doing anything: with email on and no SMTP settings the run
-     fails at once (an alert that does not go out is worse than a run that does not run).
+  1. Check the mail configuration before doing anything: if email cannot go out
+     ([Email delivery](#email-delivery)) the run fails at once (an alert that does not go out is worse than a run that does not run).
   2. Read the portfolio (the [store](glossary.md#store), `state/portfolio.json`: it reads whole, or the run goes on over its last
      readable copy, 2a; with no store, or no silo of its currency, the run stops and says to start it with a `deposit` in the inbox)
      and the [watchlist](glossary.md#watchlist), both of the store. The [tickers](glossary.md#ticker) watched are the union of open positions and
@@ -212,7 +212,7 @@ them. It needs one history request per position with a stop; without ATR the pos
   `pending:list` (the open ones not already closed by a batch waiting in `inbox/`), `pending:show -- <id>`, then
   `pending:record -- <id>` with the answer as JSON on stdin, and finally a `resolve` command in `inbox/` that closes it.
   The id of an escalation is its file name without `.md`.
-- **Steps** (`pending:record`):
+- **Steps** (`pending:record`), after the [startup check](#email-delivery) of the email it sends:
   1. Refuse an id that is not open: it does not exist, a `resolve` command closed it, or a batch in `inbox/` is about to
      (recording again would record the decision twice).
   2. Validate the answer's shape.
@@ -333,8 +333,8 @@ value, a position is capped at 25 %, and a buy needs a reward:risk of at least 2
      watchlist (a `watch` batch in `inbox/`, unless it is on the list already); it records `screen_interesting` or `screen_rejected` with `rank`, `score` and
      `exploration`, appends the result to `results.jsonl` and deletes the candidate file.
   3. `summarize` sends one aggregated email from `results.jsonl` and deletes it. Unresolved
-     candidates are listed and kept. If the email did not go out, `results.jsonl` is kept for the
-     relay.
+     candidates are listed and kept. If the email does not go out the run fails and `results.jsonl` is
+     kept.
 - **Reads / writes**: reads `screening-universe.md`, `routines/weekly-screening.md`, `strategies/base.md`, the watchlist (the store), both portfolios, the screening
   log; writes `screening-log.md`, `state/config/`, `tesis/`, `inbox/` (its `watch` and `stop_watching` batches), `logs/decisions.jsonl`,
   `logs/pending-screening/` and email.
@@ -625,8 +625,13 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
 
 - **Starts with**: any flow that sends an alert or summary (`sendAlert`, `sendSummaryEmail`), and the
   relay (`outbox:send`).
+- **Startup check**: every command that can send (the heartbeat, the Monday briefing and the weekly screening with
+  their subcommands, `pending:record` and `outbox:send`) checks `MAIL_TRANSPORT` before any work. It stops, naming the setting
+  and its valid values, when `MAIL_TRANSPORT` is unset (there is no default) or invalid, when `smtp` lacks a setting it
+  needs, and when the folder of `outbox` or `none` cannot be written. It cannot tell whether a relay will send what
+  `outbox` queues.
 - **Steps**: the transport is `MAIL_TRANSPORT`.
-  - `smtp`: send directly. The default.
+  - `smtp`: send directly. It needs `SMTP_USER`, `SMTP_PASS` and `ALERT_EMAIL_TO`.
   - `outbox`: write the message as a JSON file in `logs/outbox/`. The email relay workflow later
     runs `outbox:send` in `smtp` mode, sends each file and deletes it only after it was delivered.
     A malformed file or a failed send is kept and does not stop the rest.
@@ -638,6 +643,6 @@ Candidates excluded by filter 0 are not recorded; only the run's progress output
     `http`/`https`) and links only `http`/`https` URLs, written out next to the link's text; a link with any other scheme
     shows only its text.
 - **Reads / writes**: `logs/outbox/`, `logs/emails/`; SMTP settings from the environment.
-- **When it fails**: with `MAIL_REQUIRE_DELIVERY=true` and no SMTP configured, every entry point
-  that can send fails at startup, before any work. A send that fails afterwards turns the run red.
+- **When it fails**: a wrong configuration stops the command at startup (above). A send that fails afterwards turns the
+  run red; the body is never printed to the log instead.
 - **Why**: [ADR-0005](decisions/0005-email-outbox-and-relay.md).

@@ -59,8 +59,8 @@ if (isMain) {
     throw new Error("Usage: outbox.ts send");
   }
   Promise.resolve()
-    .then(() => {
-      assertMailConfigured();
+    .then(async () => {
+      await assertMailConfigured();
       return processOutbox();
     })
     .then(({ failed }) => {

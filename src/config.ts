@@ -56,6 +56,18 @@ function optionalLanguage(name: string, fallback: OutputLanguage): OutputLanguag
 // heartbeat that only failed at its first render would lose its email.
 optionalLanguage("OUTPUT_LANGUAGE", "en");
 
+/** How email goes out. No default: a run that guesses it can lose an alert without anyone noticing. */
+export const MAIL_TRANSPORTS = ["smtp", "outbox", "none"] as const;
+export type MailTransport = (typeof MAIL_TRANSPORTS)[number];
+
+function mailTransport(): MailTransport {
+  const v = optionalNoDefault("MAIL_TRANSPORT");
+  const values = `(values: ${MAIL_TRANSPORTS.join(" | ")})`;
+  if (v === undefined) throw new Error(`MAIL_TRANSPORT is not set ${values}`);
+  if (!(MAIL_TRANSPORTS as readonly string[]).includes(v)) throw new Error(`invalid MAIL_TRANSPORT="${v}" ${values}`);
+  return v as MailTransport;
+}
+
 function optionalNumber(name: string, fallback: string): number {
   const v = optional(name, fallback);
   const n = Number(v);
@@ -111,27 +123,20 @@ export const config = {
     analystWebSearch: optional("ANALYST_WEB_SEARCH", "true") === "true",
   },
   mail: {
-    // Outgoing transport: "none" (email switched off: nothing is sent and a
-    // missing SMTP setup does not fail, even with requireDelivery), "smtp" (direct send, GitHub Actions) or "outbox"
-    // (writes the email as a file in logs/outbox/ for the
-    // finance-agent-email-relay workflow to send — Routines cloud
-    // environments, where the egress proxy only tunnels port 443 and direct
-    // SMTP cannot connect). Values validated fail-fast in
-    // mailer.ts. Lazy (like smtpUser/smtpPass) so tests can vary the
-    // transport without re-importing the module.
-    transport: () => optional("MAIL_TRANSPORT", "smtp"),
-    // Mandatory delivery: when true, an email that cannot be delivered aborts
-    // the run instead of degrading to "logs only" mode. The workflows that
-    // really send (heartbeat, briefing, screening, relay) turn it on; locally
-    // and in tests it stays false, where running without SMTP credentials is
-    // legitimate. Lazy for the same reason as `transport`.
-    requireDelivery: () => optional("MAIL_REQUIRE_DELIVERY", "false") === "true",
+    // Outgoing transport: "smtp" (direct send), "outbox" (writes the email as a
+    // file in logs/outbox/ for the email relay to send: Routines cloud
+    // environments only tunnel port 443, so direct SMTP cannot connect) or
+    // "none" (email off: each message is written in logs/emails/). Throws when
+    // unset or invalid; the commands that send check it at startup
+    // (assertMailConfigured). Lazy (like smtpUser/smtpPass) so tests can vary
+    // the transport without re-importing the module, and so the commands that
+    // do not send do not need it.
+    transport: mailTransport,
     smtpHost: optional("SMTP_HOST", "smtp.gmail.com"),
     smtpPort: optionalNumber("SMTP_PORT", "465"),
     smtpUser: () => required("SMTP_USER"),
     smtpPass: () => required("SMTP_PASS"),
-    // Recipient and sender, without defaults: without a recipient
-    // the email is not sent ("logs only" mode, like without credentials). The
+    // Recipient and sender, without defaults: "smtp" requires a recipient. The
     // sender falls back to the SMTP account. Lazy like the credentials.
     to: () => optionalNoDefault("ALERT_EMAIL_TO"),
     from: () => optionalNoDefault("ALERT_EMAIL_FROM") ?? optionalNoDefault("SMTP_USER"),

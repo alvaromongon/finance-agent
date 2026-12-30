@@ -8,6 +8,8 @@
 process.env.OUTPUT_LANGUAGE = "es";
 import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import nodemailer from "nodemailer";
+import { writtenEmails } from "./TestDoubles/written-emails.js";
 import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, access } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -209,9 +211,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
   before(async () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-screening-"));
     process.env.VAULT_PROJECT_DIR = vaultDir;
-    // Makes sendSummaryEmail dump to the log instead of really sending.
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
+    process.env.MAIL_TRANSPORT = "none"; // the email is written in logs/emails/
 
     const mod = await import("../weekly-screening.js");
     runPrepare = mod.runPrepare;
@@ -365,7 +365,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       try {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_INTERESTING);
         await summarizeScreening();
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(dumped, /── CON SETUP ACTIVO O ARMADO[─ ]*\n\nNVIDIA \(NVDA\)/);
         assert.match(dumped, /Setup: NVIDIA \(NVDA\): retroceso en tendencia confirmado/);
       } finally {
@@ -399,7 +399,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       try {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(
           dumped,
           /── RETIRADOS DE LA WATCHLIST[─ ]*\n {2}Microsoft \(MSFT\) +rompe el filtro 0: below_sma200/,
@@ -541,7 +541,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       try {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(dumped, /NVIDIA \(NVDA\)\s+\[exploración\] En máximos de 52 semanas/);
       } finally {
         log.mock.restore();
@@ -615,7 +615,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
   });
 
   describe("screening:summarize", () => {
-    it("composes the aggregated email and, if it could not go out (no SMTP), keeps results.jsonl", async () => {
+    it("composes the aggregated email and closes the run", async () => {
       await prepare();
       const log = mock.method(console, "log", () => {});
       const warn = mock.method(console, "warn", () => {});
@@ -623,26 +623,39 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_INTERESTING);
         await resolveScreeningCandidate(`${today}-asml.as.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
-
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
-        assert.match(dumped, /1 nuevo\(s\) en watchlist/);
-        assert.match(dumped, /Analizados: 2 \| Añadidos a watchlist: 1 \| Descartados: 1/);
-        assert.match(
-          dumped,
-          /NVIDIA \(NVDA\) {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #3\]/,
-        );
-        assert.match(dumped, /ASML Holding \(ASML\.AS\)\s+\[ranking #1\] En máximos de 52 semanas/);
-        assert.doesNotMatch(dumped, /SIN RANKING/);
-        assert.match(dumped, /Régimen EUR \(EXSA\.DE\): FAVORABLE/);
-        assert.match(dumped, /Régimen USD \(VOO\): FAVORABLE/);
-
-        // Without SMTP credentials the email did not go out: results.jsonl must
-        // be kept for the Actions relay to process.
-        const warned = warn.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
-        assert.match(warned, /results\.jsonl kept for the relay/);
       } finally {
         log.mock.restore();
         warn.mock.restore();
+      }
+
+      const email = await writtenEmails(vaultDir);
+      assert.match(email, /1 nuevo\(s\) en watchlist/);
+      assert.match(email, /Analizados: 2 \| Añadidos a watchlist: 1 \| Descartados: 1/);
+      assert.match(
+        email,
+        /NVIDIA \(NVDA\) {2}\[convicción: medium \(régimen favorable, catalizador fechado\) · ranking #3\]/,
+      );
+      assert.match(email, /ASML Holding \(ASML\.AS\)\s+\[ranking #1\] En máximos de 52 semanas/);
+      assert.doesNotMatch(email, /SIN RANKING/);
+      assert.match(email, /Régimen EUR \(EXSA\.DE\): FAVORABLE/);
+      assert.match(email, /Régimen USD \(VOO\): FAVORABLE/);
+      await assert.rejects(() => access(join(vaultDir, "logs", "pending-screening", "results.jsonl")));
+    });
+
+    it("if the email cannot be sent it fails and keeps results.jsonl and run.json", async (t) => {
+      await prepare();
+      t.mock.method(console, "log", () => {});
+      t.mock.method(nodemailer, "createTransport", () => ({
+        sendMail: () => Promise.reject(new Error("SMTP down")),
+      }));
+      await resolveScreeningCandidate(`${today}-nvda.md`, VALID_INTERESTING);
+      Object.assign(process.env, { MAIL_TRANSPORT: "smtp", SMTP_USER: "u@example.com", SMTP_PASS: "test-password" });
+      process.env.ALERT_EMAIL_TO = "owner@example.com";
+      try {
+        await assert.rejects(() => summarizeScreening(), /SMTP down/);
+      } finally {
+        process.env.MAIL_TRANSPORT = "none";
+        for (const name of ["SMTP_USER", "SMTP_PASS", "ALERT_EMAIL_TO"]) delete process.env[name];
       }
 
       await access(join(vaultDir, "logs", "pending-screening", "results.jsonl"));
@@ -657,7 +670,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_INTERESTING);
         await summarizeScreening();
       } finally {
-        delete process.env.MAIL_TRANSPORT;
+        process.env.MAIL_TRANSPORT = "none";
         log.mock.restore();
       }
 
@@ -680,7 +693,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       try {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(dumped, /SIN RANKING: sin histórico reciente de la referencia VOO\./);
         assert.match(dumped, /Régimen USD \(VOO\): sin datos, no bloquea/);
         assert.match(dumped, /NVIDIA \(NVDA\)\s+En máximos de 52 semanas/);
@@ -703,7 +716,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
       try {
         await resolveScreeningCandidate(`${today}-asml.as.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(
           dumped,
           /SILO USD SIN CANDIDATOS: los 2 elegibles del ranking están en watchlist o descartados hace poco\./,
@@ -721,7 +734,7 @@ describe("weekly-screening prepare/resolve/summarize", () => {
         await resolveScreeningCandidate(`${today}-nvda.md`, VALID_NOT_INTERESTING);
         await summarizeScreening();
 
-        const dumped = log.mock.calls.map((c) => String(c.arguments.join(" "))).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(dumped, /1 candidato\(s\) quedaron sin resolver/);
         assert.match(dumped, new RegExp(`${today}-asml\\.as\\.md`));
       } finally {

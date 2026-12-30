@@ -81,6 +81,8 @@ describe("every flow runs on the example brain", () => {
     const eur = await runDemo("EUR");
     dir = eur.dir;
     assert.equal(eur.emails.length, 1);
+    // The demo runs with email off; the flows below queue theirs, as in a routine.
+    process.env.MAIL_TRANSPORT = "outbox";
   });
 
   after(async () => {
@@ -185,7 +187,7 @@ describe("every flow runs on the example brain", () => {
     process.env.MAIL_TRANSPORT = "smtp";
     const { processOutbox } = await import("../outbox.js");
     const queued = await emailsQueued();
-    assert.ok(queued >= 3, "heartbeat, briefing and screening emails were queued");
+    assert.ok(queued >= 2, "briefing and screening emails were queued");
     const { sent, failed } = await processOutbox(() => Promise.resolve());
     assert.equal(sent.length, queued);
     assert.deepEqual(failed, []);

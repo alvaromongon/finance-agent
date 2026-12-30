@@ -48,7 +48,8 @@ npm run demo -- --currency EUR   # or USD
 The demo runs one heartbeat against the example brain in [`examples/brain/`](examples/brain): a
 fictitious portfolio (made from a [deposit batch](examples/brain/inbox/2026-09-01-start.yaml)), watchlist, two theses, policy and universe. Prices are synthetic, from
 [`examples/market/`](examples/market). It works on a temporary copy, does not call Claude (the
-escalations stay in `logs/pending/`) and sends no email: it prints it.
+escalations stay in `logs/pending/`) and sends no email (`MAIL_TRANSPORT=none`): it writes it in the
+copy's `logs/emails/` and prints it.
 
 - In EUR it shows a position close to its stop being escalated and an armed breakout with its Buy Stop.
 - In USD it shows an armed breakout.
@@ -73,8 +74,9 @@ In GitHub Actions they come from repository variables and secrets.
    - `ANALYST_PROVIDER=api` with `ANTHROPIC_API_KEY`;
    - or `handoff`, to leave the reasoning to a Claude Code session ([below](#reasoner-api-or-handoff)).
 4. **Email.**
-   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `ALERT_EMAIL_TO`. Without them, a local run prints emails to the log; the reusable workflows fail instead, so a lost alert never goes unnoticed.
-   - To run without email, set `MAIL_TRANSPORT=none`: nothing is sent, each message is written as a Markdown file in `logs/emails/` ([Log retention](docs/log-retention.md#report-files-written-when-email-is-off)) and the run passes. In the reusable workflows, pass `email: false` (default `true`) and omit `smtp-user`, `alert-email-to` and `SMTP_PASS`. With email on and no SMTP settings, every entry point fails at startup. In `email-relay.yml`, `email: false` also skips the screening summary: queued alerts and a pending screening run stay untouched, and no report file is written for them.
+   - `MAIL_TRANSPORT` says how email goes out. It is required and has no default: every command that can send stops at startup if it is unset, invalid or missing what it needs, so a lost alert never goes unnoticed ([flow](docs/flows.md#email-delivery)).
+   - To send, set `MAIL_TRANSPORT=smtp` with `SMTP_USER`, `SMTP_PASS` and `ALERT_EMAIL_TO` (and `SMTP_HOST` and `SMTP_PORT` if you do not use Gmail).
+   - To run without email, for example locally, set `MAIL_TRANSPORT=none` (the value in `.env.example`): nothing is sent, each message is written as a Markdown file in `logs/emails/` ([Log retention](docs/log-retention.md#report-files-written-when-email-is-off)) and the run passes. In the reusable workflows, pass `email: false` (default `true`) and omit `smtp-user`, `alert-email-to` and `SMTP_PASS`. In `email-relay.yml`, `email: false` also skips the screening summary: queued alerts and a pending screening run stay untouched, and no report file is written for them.
    - From an environment that can't open SMTP, use `MAIL_TRANSPORT=outbox` and run the relay ([ADR-0005](docs/decisions/0005-email-outbox-and-relay.md)).
 5. **Output language.** `OUTPUT_LANGUAGE=en` (default) or `es` for emails, reports and notes. The input format stays in English.
 6. **Broker parameters.** The engine integrates with no broker. Tell it what yours allows and charges:

@@ -9,6 +9,7 @@
 process.env.OUTPUT_LANGUAGE = "es";
 import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import { clearWrittenEmails, writtenEmails } from "./TestDoubles/written-emails.js";
 import { mkdtemp, rm, mkdir, writeFile, readFile, readdir, access } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -160,10 +161,7 @@ describe("monday-briefing prepare/finalize", () => {
   before(async () => {
     vaultDir = await mkdtemp(join(tmpdir(), "finance-agent-briefing-"));
     process.env.VAULT_PROJECT_DIR = vaultDir;
-    // Makes sendSummaryEmail dump to the log instead of really sending,
-    // even if the local development .env has SMTP credentials.
-    delete process.env.SMTP_USER;
-    delete process.env.SMTP_PASS;
+    process.env.MAIL_TRANSPORT = "none"; // the email is written in logs/emails/
 
     const mod = await import("../monday-briefing.js");
     prepareBriefing = mod.prepareBriefing;
@@ -358,7 +356,7 @@ describe("monday-briefing prepare/finalize", () => {
       const warn = mock.method(console, "warn", () => {});
       try {
         await finalizeBriefing(VALID_REPORT, fakeProvider);
-        const dumped = log.mock.calls.map((c) => String(c.arguments[0])).join("\n");
+        const dumped = await writtenEmails(vaultDir);
         assert.match(dumped, /## Un archivo de configuración no valida/);
         assert.match(dumped, /- `portfolio-policy\.md`: el motor trabaja con su \*\*última versión válida\*\*/);
         assert.match(dumped, /- content: empty/);
@@ -368,11 +366,14 @@ describe("monday-briefing prepare/finalize", () => {
         warn.mock.restore();
       }
       await edit("portfolio-policy.md", POLICY);
+      await clearWrittenEmails(vaultDir);
       const log2 = mock.method(console, "log", () => {});
       const warn2 = mock.method(console, "warn", () => {});
       try {
         await finalizeBriefing(VALID_REPORT, fakeProvider);
-        assert.doesNotMatch(log2.mock.calls.map((c) => String(c.arguments[0])).join("\n"), /configuración no valida/);
+        const email = await writtenEmails(vaultDir);
+        assert.match(email, /Acumular cash esta semana/);
+        assert.doesNotMatch(email, /configuración no valida/);
       } finally {
         log2.mock.restore();
         warn2.mock.restore();
@@ -410,10 +411,8 @@ describe("monday-briefing prepare/finalize", () => {
         const blockedWarned = warn.mock.calls.some((c) => String(c.arguments[0]).includes("MSFT"));
         assert.ok(blockedWarned, "the blocked MSFT removal must be warned about");
 
-        // Without SMTP configured, sendSummaryEmail dumps the email to the log with
-        // the subject (which includes PLAN_SUMMARY) — we check it was attempted.
-        const emailDumped = log.mock.calls.some((c) => String(c.arguments[0]).includes("Acumular cash esta semana"));
-        assert.ok(emailDumped, "the summary email must be attempted (dumped to the log without SMTP)");
+        // The subject includes PLAN_SUMMARY.
+        assert.match(await writtenEmails(vaultDir), /^# .*Acumular cash esta semana/);
       } finally {
         log.mock.restore();
         warn.mock.restore();
@@ -423,17 +422,16 @@ describe("monday-briefing prepare/finalize", () => {
     it("the email body keeps its headings, lists and tables in HTML, and the report's raw HTML is inert (#72)", async () => {
       const log = mock.method(console, "log", () => {});
       const warn = mock.method(console, "warn", () => {});
-      let body: string | undefined;
+      let body: string;
       try {
         await finalizeBriefing(VALID_REPORT.replace("## 1.", "<img src=x>\n\n## 1."), fakeProvider);
-        // Without SMTP the email is dumped to the log: subject line, then the body.
-        body = log.mock.calls.map((c) => String(c.arguments[0])).find((line) => line.startsWith("\n=== "));
+        body = await writtenEmails(vaultDir);
       } finally {
         log.mock.restore();
         warn.mock.restore();
       }
       const { markdownToEmailHtml } = await import("../mailer.js");
-      const html = markdownToEmailHtml(body ?? "");
+      const html = markdownToEmailHtml(body);
 
       for (const tag of ["<h2>", "<li>", "<table>"]) assert.ok(html.includes(tag), tag);
       assert.ok(html.includes("&lt;img src=x&gt;"));

@@ -1,7 +1,6 @@
 /**
- * Without ALERT_EMAIL_TO there is no default recipient: the email
- * is not sent, as without SMTP credentials — dumped to the log, or a failed run
- * where delivery is required.
+ * Without ALERT_EMAIL_TO there is no default recipient: `smtp` fails at startup
+ * and at delivery, as without SMTP credentials.
  */
 import { describe, it, before } from "node:test";
 import assert from "node:assert/strict";
@@ -18,18 +17,12 @@ describe("mailer — no recipient configured", () => {
     mailer = await import("../mailer.js");
   });
 
-  it("does not send and reports it as not delivered", async (t) => {
-    t.mock.method(console, "warn", () => {});
-    t.mock.method(console, "log", () => {});
-    process.env.MAIL_REQUIRE_DELIVERY = "false";
-    assert.equal(await mailer.sendSummaryEmail("subject", "body"), false);
+  it("does not send: the delivery fails", async () => {
+    await assert.rejects(mailer.sendSummaryEmail("subject", "body"), /ALERT_EMAIL_TO/);
   });
 
-  it("fails up front where delivery is required", () => {
-    process.env.MAIL_REQUIRE_DELIVERY = "true";
-    assert.throws(() => {
-      mailer.assertMailConfigured();
-    }, /ALERT_EMAIL_TO/);
+  it("fails up front, naming only what is missing", async () => {
+    await assert.rejects(mailer.assertMailConfigured(), /MAIL_TRANSPORT=smtp needs ALERT_EMAIL_TO: not set/);
   });
 
   it("refuses a strict SMTP send without a recipient", async () => {

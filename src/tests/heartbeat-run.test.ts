@@ -964,9 +964,10 @@ describe("runHeartbeat", () => {
     assert.ok(!state.keys.includes("viejo"));
   });
 
-  it("if the email does not go out, it is not marked as sent", async () => {
-    process.env.MAIL_TRANSPORT = "smtp"; // no credentials: "logs only" mode, sendSummaryEmail returns false
-    await heartbeat();
+  it("if the email does not go out, the run fails and it is not marked as sent", async () => {
+    process.env.MAIL_TRANSPORT = "smtp"; // no recipient: the send throws
+    delete process.env.ALERT_EMAIL_TO;
+    await assert.rejects(() => heartbeat(), /ALERT_EMAIL_TO/);
 
     await assert.rejects(readFile(join(vaultDir, "logs", "heartbeat-sent-usd.json"), "utf8"), { code: "ENOENT" });
   });

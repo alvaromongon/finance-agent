@@ -1,6 +1,6 @@
 // Reading/writing of the vault Markdown "brain".
 import { messages } from "./i18n/index.js";
-import { writeFile, readdir, mkdir, unlink, appendFile } from "node:fs/promises";
+import { access, constants, writeFile, readdir, mkdir, unlink, appendFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { config } from "./config.js";
 import { readConfiguration } from "./configuration.js";
@@ -973,6 +973,22 @@ export async function deleteScreeningRunResults(): Promise<void> {
       unlink(join(screeningPendingDir(), f)).catch(() => undefined),
     ),
   );
+}
+
+// ─── Folders of the messages ──────────────────────────────────────
+
+/** Creates the folder a transport writes its messages in, and throws if it cannot be written. */
+export async function assertMailFolderWritable(transport: "outbox" | "none"): Promise<void> {
+  const folder = transport === "outbox" ? "outbox" : "emails";
+  const dir = join(projectDir(), "logs", folder);
+  try {
+    await mkdir(dir, { recursive: true });
+    await access(dir, constants.W_OK | constants.X_OK);
+  } catch (err) {
+    throw new Error(`MAIL_TRANSPORT=${transport} needs to write in logs/${folder}/: ${(err as Error).message}`, {
+      cause: err,
+    });
+  }
 }
 
 // ─── Report files (email off) ─────────────────────────────────────

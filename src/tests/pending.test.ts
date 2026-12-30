@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { lotsSection } from "./fixtures/lots.js";
 import { writeState, writeWatchlist } from "./TestDoubles/state.js";
+import { clearWrittenEmails, writtenEmails } from "./TestDoubles/written-emails.js";
 
 const WATCHLIST_MD = `---
 schema_version: 1
@@ -121,6 +122,7 @@ describe("pending.ts", () => {
     await writeFile(join(vaultDir, "strategies", "base.md"), STRATEGY_MD, "utf8");
 
     process.env.VAULT_PROJECT_DIR = vaultDir;
+    process.env.MAIL_TRANSPORT = "none"; // the alert is written in logs/emails/
     const mod = await import("../pending.js");
     listPending = mod.listPending;
     showPending = mod.showPending;
@@ -130,6 +132,8 @@ describe("pending.ts", () => {
   after(async () => {
     await rm(vaultDir, { recursive: true, force: true });
   });
+
+  beforeEach(() => clearWrittenEmails(vaultDir));
 
   /** Last line of logs/decisions.jsonl (the log accumulates the whole describe). */
   async function lastDecision(): Promise<Record<string, unknown>> {
@@ -232,10 +236,7 @@ describe("pending.ts", () => {
       assert.match(content, /\| Objetivo \| 140 USD \|/);
       assert.match(content, /\| Riesgo \| 10\.00 USD de 10\.00/); // 1% of $1,000
 
-      // SMTP not configured in the test environment -> sendAlert dumps to the log
-      // instead of throwing; we check it was attempted ("mailer" in the output).
-      const warnedNoSmtp = warn.mock.calls.some((c) => String(c.arguments[0]).includes("SMTP_USER/SMTP_PASS"));
-      assert.ok(warnedNoSmtp, "sendAlert must be attempted (and dump to the log without SMTP)");
+      assert.match(await writtenEmails(vaultDir), /^# .*BUY.*XOM/, "the alert goes out");
 
       // The proposal stays in the single decision log with its assumptions.
       const decision = await lastDecision();
@@ -368,10 +369,7 @@ describe("pending.ts", () => {
       assert.ok(content.includes("blocked: true"), "must be marked blocked in the frontmatter");
       assert.match(content, /\| Bloqueo \| rr_below_min \|/);
 
-      // Without SMTP configured, sendAlert would have warned with "SMTP_USER/SMTP_PASS" if
-      // it had been called; on the blocked path it must not be called at all.
-      const smtpWarned = warn.mock.calls.some((c) => String(c.arguments[0]).includes("SMTP_USER/SMTP_PASS"));
-      assert.ok(!smtpWarned, "sendAlert must not be called when the ticket is blocked");
+      assert.equal(await writtenEmails(vaultDir), "", "no alert when the ticket is blocked");
 
       // Not acting is a decision too: it is not hidden.
       const decision = await lastDecision();
@@ -410,8 +408,7 @@ describe("pending.ts", () => {
       assert.ok(content.includes("blocked: true"), "must be marked blocked in the frontmatter");
       assert.match(content, /\| Bloqueo \| regime_adverse \|/);
 
-      const smtpWarned = warn.mock.calls.some((c) => String(c.arguments[0]).includes("SMTP_USER/SMTP_PASS"));
-      assert.ok(!smtpWarned, "a BUY blocked by regime sends no email");
+      assert.equal(await writtenEmails(vaultDir), "", "a BUY blocked by regime sends no email");
 
       const decision = await lastDecision();
       assert.equal(decision.type, "buy_blocked");

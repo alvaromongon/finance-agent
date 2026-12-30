@@ -1,19 +1,19 @@
 // Email alerts. Abstraction over the provider (v1: nodemailer/Gmail SMTP;
 // future: Resend). See routines/execution-analysis.md for the format.
 //
-// Three modes (MAIL_TRANSPORT):
+// Three modes (MAIL_TRANSPORT, required; checked at startup by assertMailConfigured):
 //   - "none": email switched off; nothing is sent and each message is written as a
 //     Markdown file in logs/emails/ (a failure to write it is thrown).
-//   - "smtp": direct send (GitHub Actions, local with credentials).
+//   - "smtp": direct send; needs credentials and a recipient.
 //   - "outbox": persists the email in logs/outbox/ for the
 //     finance-agent-email-relay workflow to send — required in the Routines
 //     cloud environments, whose egress proxy only tunnels port 443.
 import { readCompanyLabel, type CompanyLabel } from "./utils/company-names.js";
 import nodemailer from "nodemailer";
 import { Marked } from "marked";
-import { config } from "./config.js";
+import { config, MAIL_TRANSPORTS } from "./config.js";
 import { messages, type Messages } from "./i18n/index.js";
-import { writeEmailReport, writeOutboxMessage } from "./vault-io.js";
+import { assertMailFolderWritable, writeEmailReport, writeOutboxMessage } from "./vault-io.js";
 import { describeTicket } from "./utils/sizing.js";
 import { describeConviction } from "./utils/conviction.js";
 import type { EngineConviction, EngineTicket, Recommendation } from "./types.js";
@@ -77,7 +77,7 @@ export function markdownToEmailHtml(markdown: string): string {
 
 /**
  * Strict SMTP send: throws if credentials are missing or sending fails.
- * Used by `deliver` (smtp mode with credentials) and by outbox:send from the relay.
+ * Used by `deliver` (smtp mode) and by outbox:send from the relay.
  */
 export async function sendEmailSmtp(subject: string, markdownBody: string): Promise<void> {
   const to = config.mail.to();
@@ -98,97 +98,60 @@ export async function sendEmailSmtp(subject: string, markdownBody: string): Prom
   console.log(`[mailer] Email sent to ${to}: ${subject}`);
 }
 
-/**
- * Delivery error with MAIL_REQUIRE_DELIVERY=true. It has its own type so
- * callers can tell it apart from a data failure.
- */
-export class MailDeliveryError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "MailDeliveryError";
-  }
-}
-
-/** SMTP credentials and a recipient: without any of them no email goes out. */
-const smtpReady = (): boolean => Boolean(process.env.SMTP_USER && process.env.SMTP_PASS && config.mail.to());
-
-/** Single message for both paths (startup and delivery). */
-const MISSING_SMTP =
-  "SMTP_USER/SMTP_PASS/ALERT_EMAIL_TO not configured and MAIL_REQUIRE_DELIVERY=true: " +
-  "the email cannot be delivered. Check the repository secrets " +
-  "(or remove MAIL_REQUIRE_DELIVERY if this environment must not send mail).";
-
-/**
- * Checks up front that delivery is possible, to fail before spending the run
- * (same pattern as `createAnalystProvider` in index.ts). It only acts with
- * MAIL_REQUIRE_DELIVERY=true; in outbox mode there is nothing to validate,
- * because the relay does the real sending later.
- */
-export function assertMailConfigured(): void {
-  if (!config.mail.requireDelivery()) return;
-  const transport = config.mail.transport();
-  // "none" and "outbox" have nothing to validate: the first sends nothing and
-  // the second leaves the real sending to the relay.
-  if (transport !== "smtp") return;
-  if (!smtpReady()) {
-    throw new MailDeliveryError(MISSING_SMTP);
-  }
+/** The settings `smtp` needs and does not have, by name: their values never go in a message. */
+function missingSmtpSettings(): string[] {
+  return ["SMTP_USER", "SMTP_PASS", "ALERT_EMAIL_TO"].filter((name) => !process.env[name]?.trim());
 }
 
 /**
- * Delivers according to MAIL_TRANSPORT. Returns true if the email went out
- * (smtp), was persisted in logs/outbox/ (outbox) or, with email off (none), in logs/emails/; false only in smtp mode
- * without credentials ("logs only" mode: the body is dumped to the log).
- * Whoever depends on the email not being lost (e.g. summarizeScreening before
- * deleting results.jsonl) must check the boolean.
- *
- * With MAIL_REQUIRE_DELIVERY=true that `false` stops being a return value and
- * becomes a `MailDeliveryError`: in the workflows that do send, a lost email
- * must turn the run red instead of going unnoticed (the heartbeat ignored
- * `sendAlert`'s boolean, so expired credentials silenced the alerts without
- * anything giving it away).
+ * Checks up front that email can go out, to fail before spending the run
+ * (same pattern as `createAnalystProvider` in index.ts): MAIL_TRANSPORT is set
+ * and valid, and what it needs is there. Every command that can send calls it
+ * before doing any work. It cannot tell whether a relay will send what `outbox`
+ * queues.
  */
-async function deliver(subject: string, body: string, source: string): Promise<boolean> {
+export async function assertMailConfigured(): Promise<void> {
   const transport = config.mail.transport();
-  if (transport === "none") {
-    // Email switched off on purpose (not a delivery failure, even with
-    // MAIL_REQUIRE_DELIVERY=true). Reported as handled so that whoever waits
-    // for the email before cleaning up (screening results, heartbeat digest
-    // markers) does not keep state for an email that will never go out.
-    const path = await writeEmailReport({ subject, body, source });
-    console.log(`[mailer] Email disabled (MAIL_TRANSPORT=none) — not sent, written to ${path}`);
-    return true;
-  }
-  if (transport === "outbox") {
-    const path = await writeOutboxMessage({ subject, body, source });
-    console.log(`[mailer] Email queued in ${path} (the Actions relay will send it)`);
-    return true;
-  }
   if (transport !== "smtp") {
-    // A typo in MAIL_TRANSPORT must not silently fall back to smtp: in the
-    // cloud environment that means hanging on a connection timeout.
-    throw new Error(`invalid MAIL_TRANSPORT="${transport}" (values: smtp | outbox | none)`);
+    await assertMailFolderWritable(transport);
+    return;
   }
+  const missing = missingSmtpSettings();
+  if (missing.length > 0) {
+    throw new Error(
+      `MAIL_TRANSPORT=smtp needs ${missing.join(", ")}: not set. ` +
+        `Set what is missing or choose another transport (values: ${MAIL_TRANSPORTS.join(" | ")})`,
+    );
+  }
+}
 
-  // "Logs only" mode: without SMTP credentials no email is sent — the body is
-  // dumped to the Action log so it can be reviewed. Legitimate locally and in
-  // tests; unacceptable where delivery is required.
-  if (!smtpReady()) {
-    if (config.mail.requireDelivery()) {
-      throw new MailDeliveryError(`${MISSING_SMTP} Subject: "${subject}".`);
+/**
+ * Delivers according to MAIL_TRANSPORT: sent (smtp), persisted in logs/outbox/
+ * (outbox) or, with email off (none), in logs/emails/. Returning means the
+ * email was handled; anything else throws, so a lost email turns the run red
+ * and whoever cleans up after it (screening results, heartbeat digest markers)
+ * keeps its state.
+ */
+async function deliver(subject: string, body: string, source: string): Promise<void> {
+  switch (config.mail.transport()) {
+    case "none": {
+      const path = await writeEmailReport({ subject, body, source });
+      console.log(`[mailer] Email disabled (MAIL_TRANSPORT=none) — not sent, written to ${path}`);
+      return;
     }
-    console.warn("[mailer] SMTP_USER/SMTP_PASS/ALERT_EMAIL_TO not configured — email NOT sent. Dumping to the log:");
-    console.log(`\n=== ${subject} ===\n${body}\n`);
-    return false;
+    case "outbox": {
+      const path = await writeOutboxMessage({ subject, body, source });
+      console.log(`[mailer] Email queued in ${path} (the Actions relay will send it)`);
+      return;
+    }
+    case "smtp":
+      await sendEmailSmtp(subject, body);
   }
-
-  await sendEmailSmtp(subject, body);
-  return true;
 }
 
 /**
  * Trade alert with the engine ticket. HOLD, or a recommendation
- * without a ticket, sends no email.
+ * without a ticket, sends no email and returns false.
  */
 export async function sendAlert(
   rec: Recommendation,
@@ -201,12 +164,13 @@ export async function sendAlert(
   const m = messages();
   const label = await readCompanyLabel();
   const body = renderBody(rec, ticket, notes, conviction, m, label);
-  return deliver(m.mail.alertSubject(rec.action, label(rec.ticker)), body, "alert");
+  await deliver(m.mail.alertSubject(rec.action, label(rec.ticker)), body, "alert");
+  return true;
 }
 
 /** Sends a free-text summary email (weekly review, screening, etc.) */
-export async function sendSummaryEmail(subject: string, body: string): Promise<boolean> {
-  return deliver(subject, body, "summary");
+export async function sendSummaryEmail(subject: string, body: string): Promise<void> {
+  await deliver(subject, body, "summary");
 }
 
 function renderBody(
