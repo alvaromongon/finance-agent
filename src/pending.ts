@@ -10,6 +10,7 @@ import { asNumber } from "./money.js";
 import { validateRecommendation } from "./claude-analyst.js";
 import { siloValue } from "./utils/sizing.js";
 import { recordDecision } from "./decision.js";
+import { assertMailConfigured } from "./mailer.js";
 import { dropStopProposals } from "./stop-proposals.js";
 import { readEscalationsToDo } from "./inbox-escalations.js";
 import { readPendingSignal, readWatchlist } from "./vault-io.js";
@@ -123,6 +124,8 @@ if (isMain) {
     show: () => showPending(arg),
     record: async () => {
       if (!arg) throw new Error("Usage: pending:record -- <id>");
+      // The only command here that sends (the alert): the check goes before any work.
+      await assertMailConfigured();
       const stdin = await readStdin();
       await recordPending(arg, JSON.parse(stdin));
     },

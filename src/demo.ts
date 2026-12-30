@@ -6,8 +6,8 @@
 // It copies examples/brain/ to a temporary directory — the heartbeat writes
 // logs and prices, and the example must stay clean — and runs with synthetic
 // prices from examples/market/ (fixtures provider), the handoff analyst (the
-// escalations stay as files in logs/pending/, no Claude) and the outbox mail
-// transport (the email stays as a file in logs/outbox/, no SMTP). Nothing
+// escalations stay as files in logs/pending/, no Claude) and email off
+// (MAIL_TRANSPORT=none: the email is written as a file in logs/emails/, no SMTP). Nothing
 // leaves the machine. The environment is set here, before config.js loads,
 // and the local .env is not loaded, so it cannot point the demo at real data,
 // send real mail or change its thresholds.
@@ -19,14 +19,14 @@ const EXAMPLES = join(import.meta.dirname, "..", "examples");
 export interface DemoResult {
   /** Temporary copy of the brain the run wrote to. */
   dir: string;
-  /** Body of each email the run queued. */
+  /** Text of each email the run wrote instead of sending. */
   emails: string[];
   /** Escalations left for the reasoner, by file name. */
   pending: string[];
 }
 
 export async function runDemo(currency: Currency): Promise<DemoResult> {
-  const { copyToTemporaryVault } = await import("./file-io.js");
+  const { copyToTemporaryVault, listFolder, readTextOrEmpty } = await import("./file-io.js");
   const dir = await copyToTemporaryVault(join(EXAMPLES, "brain"), "finance-agent-demo-");
 
   Object.assign(process.env, {
@@ -41,8 +41,7 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
     REFERENCE_TICKER_EUR: "EXSA.DE",
     REFERENCE_TICKER_USD: "VOO",
     ANALYST_PROVIDER: "handoff",
-    MAIL_TRANSPORT: "outbox",
-    MAIL_REQUIRE_DELIVERY: "false",
+    MAIL_TRANSPORT: "none",
   });
 
   // The copy starts the way a data repository does: a deposit batch in `inbox/` (examples/brain/inbox/) and no
@@ -77,8 +76,11 @@ export async function runDemo(currency: Currency): Promise<DemoResult> {
     headlines: () => Promise.resolve([]),
   });
 
-  const { listOutboxFiles, listPendingFiles, readOutboxMessage } = await import("./vault-io.js");
-  const emails = await Promise.all((await listOutboxFiles()).map(async (f) => (await readOutboxMessage(f)).body));
+  const { listPendingFiles } = await import("./vault-io.js");
+  const emailsDir = join(dir, "logs", "emails");
+  const emails = await Promise.all(
+    (await listFolder(emailsDir)).sort().map((f) => readTextOrEmpty(join(emailsDir, f))),
+  );
   return { dir, emails, pending: (await listPendingFiles()).sort() };
 }
 

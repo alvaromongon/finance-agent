@@ -99,9 +99,8 @@ async function sendDigest(digest: HeartbeatDigest, today: string): Promise<void>
   const fresh = onlyNew(digest, sent);
   const email = renderHeartbeatDigest(fresh, undefined, await readCompanyLabel());
   if (!email) return;
-  if (await sendSummaryEmail(email.subject, email.body)) {
-    await writeHeartbeatSent(digest.currency, today, [...sent, ...digestKeys(fresh)]);
-  }
+  await sendSummaryEmail(email.subject, email.body);
+  await writeHeartbeatSent(digest.currency, today, [...sent, ...digestKeys(fresh)]);
 }
 
 async function collect(currency: Currency, today: string, deps: HeartbeatDeps, digest: HeartbeatDigest): Promise<void> {

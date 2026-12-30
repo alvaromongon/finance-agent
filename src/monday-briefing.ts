@@ -529,11 +529,11 @@ if (isMain) {
   if (!fn) {
     throw new Error("Usage: monday-briefing.ts [prepare|finalize]");
   }
-  // Fail fast when delivery is required but not configured, before any API
+  // Fail fast when email cannot go out, before any API
   // spend (the same check the heartbeat runs at startup).
   Promise.resolve()
-    .then(() => {
-      assertMailConfigured();
+    .then(async () => {
+      await assertMailConfigured();
       return fn();
     })
     .catch((err) => {

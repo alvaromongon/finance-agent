@@ -34,6 +34,9 @@ describe("demo against examples/brain", () => {
     );
     assert.equal(emails.length, 1);
     assert.match(emails[0], /AIR\.PA/);
+    // Email is off: the message is a report file and nothing waits for a relay.
+    assert.equal((await readdir(join(dir, "logs", "emails"))).length, 1);
+    await assert.rejects(readdir(join(dir, "logs", "outbox")), { code: "ENOENT" });
     assert.match(await readFile(join(dir, "portfolio.md"), "utf8"), /\| SAP\.DE \| 2 \| 180,00 \| 171,2/);
   });
 

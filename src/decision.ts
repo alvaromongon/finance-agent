@@ -109,7 +109,7 @@ export async function recordDecision(
 
   await writeDecisionLog(rec, logOpts);
   // The decision log goes before the email: the decision exists even if
-  // delivery fails (with MAIL_REQUIRE_DELIVERY the failure aborts the run).
+  // delivery fails (a failed delivery aborts the run).
   if (decision) await appendDecisions([decision]);
   await sendAlert(rec, evaluation.ticket, notes, signal.conviction);
   console.log(

@@ -10,7 +10,7 @@
 process.env.OUTPUT_LANGUAGE = "es";
 import { describe, it, before, after, beforeEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, mkdir, readFile, readdir, writeFile, access } from "node:fs/promises";
+import { mkdtemp, rm, mkdir, readFile, readdir, writeFile, access, chmod } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { BuyTicket, EngineTicket, Recommendation } from "../types.js";
@@ -53,9 +53,8 @@ describe("outbox", () => {
   let vaultDir: string;
   let outboxDir: string;
   let sendAlert: (rec: Recommendation, ticket: EngineTicket | null) => Promise<boolean>;
-  let sendSummaryEmail: (subject: string, body: string) => Promise<boolean>;
-  let assertMailConfigured: () => void;
-  let MailDeliveryError: new (message: string) => Error;
+  let sendSummaryEmail: (subject: string, body: string) => Promise<void>;
+  let assertMailConfigured: () => Promise<void>;
   let processOutbox: (
     sender?: (subject: string, body: string) => Promise<void>,
   ) => Promise<{ sent: string[]; failed: string[] }>;
@@ -68,8 +67,9 @@ describe("outbox", () => {
     process.env.VAULT_PROJECT_DIR = vaultDir;
     delete process.env.SMTP_USER;
     delete process.env.SMTP_PASS;
+    delete process.env.ALERT_EMAIL_TO;
 
-    ({ sendAlert, sendSummaryEmail, assertMailConfigured, MailDeliveryError } = await import("../mailer.js"));
+    ({ sendAlert, sendSummaryEmail, assertMailConfigured } = await import("../mailer.js"));
     ({ processOutbox } = await import("../outbox.js"));
     ({ writeOutboxMessage, readOutboxMessage } = await import("../vault-io.js"));
   });
@@ -77,14 +77,12 @@ describe("outbox", () => {
   after(async () => {
     await rm(vaultDir, { recursive: true, force: true });
     delete process.env.MAIL_TRANSPORT;
-    delete process.env.MAIL_REQUIRE_DELIVERY;
   });
 
   beforeEach(async () => {
     await rm(join(vaultDir, "logs"), { recursive: true, force: true });
     await mkdir(join(vaultDir, "logs"), { recursive: true });
     process.env.MAIL_TRANSPORT = "outbox";
-    delete process.env.MAIL_REQUIRE_DELIVERY;
   });
 
   async function listOutbox(): Promise<string[]> {
@@ -104,9 +102,8 @@ describe("outbox", () => {
   }
 
   describe("mailer with MAIL_TRANSPORT=outbox", () => {
-    it("sendSummaryEmail persists the message as JSON and returns true", async () => {
-      const ok = await quiet(() => sendSummaryEmail("Asunto de Prueba (2026)", "Cuerpo **Markdown**"));
-      assert.equal(ok, true);
+    it("sendSummaryEmail persists the message as JSON", async () => {
+      await quiet(() => sendSummaryEmail("Asunto de Prueba (2026)", "Cuerpo **Markdown**"));
 
       const files = await listOutbox();
       assert.equal(files.length, 1);
@@ -135,9 +132,14 @@ describe("outbox", () => {
   });
 
   describe("mailer with MAIL_TRANSPORT=smtp", () => {
-    it("without credentials returns false and writes nothing to the outbox", async () => {
+    it("without credentials throws and writes nothing to the outbox", async () => {
       process.env.MAIL_TRANSPORT = "smtp";
-      assert.equal(await quiet(() => sendSummaryEmail("Asunto", "Cuerpo")), false);
+      process.env.ALERT_EMAIL_TO = "owner@example.com";
+      try {
+        await assert.rejects(() => sendSummaryEmail("Asunto", "Cuerpo"), /SMTP_USER/);
+      } finally {
+        delete process.env.ALERT_EMAIL_TO;
+      }
       assert.deepEqual(await listOutbox(), []);
     });
 
@@ -147,66 +149,51 @@ describe("outbox", () => {
     });
   });
 
-  // An email that does not go out is invisible: the heartbeat ignored
-  // sendAlert's boolean, so expired credentials silenced the alerts without a
-  // trace and the workflow ended green.
-  describe("MAIL_REQUIRE_DELIVERY (mandatory delivery)", () => {
-    beforeEach(() => {
+  // An email that does not go out is invisible: no path may end without the email or an error.
+  describe("delivery is always required", () => {
+    it("a send that fails never dumps the body to the log", async (t) => {
       process.env.MAIL_TRANSPORT = "smtp";
-      process.env.MAIL_REQUIRE_DELIVERY = "true";
+      const spies = (["log", "warn", "error"] as const).map((m) => t.mock.method(console, m, () => {}));
+      await assert.rejects(() => sendSummaryEmail("Asunto", "Cuerpo secreto"));
+      const printed = spies.flatMap((s) => s.mock.calls.map((c) => String(c.arguments[0]))).join("\n");
+      assert.doesNotMatch(printed, /Cuerpo secreto/);
     });
 
-    it("without credentials throws MailDeliveryError instead of falling back to 'logs only'", async () => {
-      await assert.rejects(
-        () => quiet(() => sendSummaryEmail("Asunto", "Cuerpo")),
-        (err: Error) => {
-          assert.ok(err instanceof MailDeliveryError, "must be a MailDeliveryError");
-          assert.match(err.message, /SMTP_USER\/SMTP_PASS\/ALERT_EMAIL_TO not configured/);
-          assert.match(err.message, /Subject: "Asunto"/, "the error identifies the lost email");
-          return true;
-        },
-      );
-      assert.deepEqual(await listOutbox(), [], "it must not queue as a side effect");
+    it("an alert that cannot be sent throws", async () => {
+      process.env.MAIL_TRANSPORT = "smtp";
+      await assert.rejects(() => quiet(() => sendAlert(BUY_REC, BUY_TICKET)), /ALERT_EMAIL_TO/);
     });
 
-    it("assertMailConfigured fails at startup, before spending the run", () => {
-      assert.throws(() => {
-        assertMailConfigured();
-      }, MailDeliveryError);
-    });
-
-    it("assertMailConfigured passes with credentials present", () => {
-      process.env.SMTP_USER = "u@example.com";
-      process.env.SMTP_PASS = "secreto";
-      process.env.ALERT_EMAIL_TO = "owner@example.com";
-      try {
-        assert.doesNotThrow(() => {
-          assertMailConfigured();
-        });
-      } finally {
-        delete process.env.SMTP_USER;
-        delete process.env.SMTP_PASS;
-        delete process.env.ALERT_EMAIL_TO;
-      }
-    });
-
-    it("does not affect MAIL_TRANSPORT=outbox: the relay sends later", async () => {
-      process.env.MAIL_TRANSPORT = "outbox";
-      assert.doesNotThrow(() => {
-        assertMailConfigured();
-      });
-      assert.equal(await quiet(() => sendSummaryEmail("Encolado", "Cuerpo")), true);
-      assert.equal((await listOutbox()).length, 1);
-    });
-
-    it("HOLD still returns false: there is no email to lose", async () => {
-      assert.equal(await quiet(() => sendAlert(HOLD_REC, null)), false);
+    it("with MAIL_TRANSPORT unset nothing is sent or queued: it throws", async () => {
+      delete process.env.MAIL_TRANSPORT;
+      await assert.rejects(() => sendSummaryEmail("Asunto", "Cuerpo"), /MAIL_TRANSPORT is not set/);
       assert.deepEqual(await listOutbox(), []);
     });
 
-    it("disabled (default) keeps 'logs only' mode", async () => {
-      delete process.env.MAIL_REQUIRE_DELIVERY;
-      assert.equal(await quiet(() => sendSummaryEmail("Asunto", "Cuerpo")), false);
+    it("assertMailConfigured passes with outbox and creates its folder: the relay sends later", async () => {
+      await assertMailConfigured();
+      assert.deepEqual(await listOutbox(), []);
+      await access(outboxDir);
+    });
+
+    it("assertMailConfigured names the folder when it has no write permission", async (t) => {
+      if (process.getuid?.() === 0) {
+        t.diagnostic("root ignores the permission bits");
+        return;
+      }
+      await mkdir(outboxDir, { recursive: true });
+      await chmod(outboxDir, 0o500);
+      try {
+        await assert.rejects(() => assertMailConfigured(), /MAIL_TRANSPORT=outbox needs to write in logs\/outbox\//);
+      } finally {
+        await chmod(outboxDir, 0o700);
+      }
+    });
+
+    it("HOLD still returns false: there is no email to lose", async () => {
+      process.env.MAIL_TRANSPORT = "smtp";
+      assert.equal(await quiet(() => sendAlert(HOLD_REC, null)), false);
+      assert.deepEqual(await listOutbox(), []);
     });
   });
 

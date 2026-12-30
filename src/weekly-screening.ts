@@ -557,12 +557,12 @@ async function createThesisNote(info: CandidateInfo, result: ScreeningResult, te
 
 // ── Run aggregated email ─────────────────────────────────────────────────────
 
-/** Returns true if the email went out or was queued in the outbox (see mailer.deliver). */
+/** Returning means the email was handled (see mailer.deliver); a failure throws. */
 async function sendScreeningSummary(
   results: ScreeningResult[],
   unresolvedCandidates: string[] = [],
   selection?: ScreeningRunSelection,
-): Promise<boolean> {
+): Promise<void> {
   const today = new Date().toISOString().slice(0, 10);
   const vaultDir = config.paths.vaultProjectDir;
 
@@ -582,7 +582,7 @@ async function sendScreeningSummary(
   };
   const lines = buildScreeningEmailLines(results, context, undefined, companyLabeller(names));
 
-  return sendSummaryEmail(buildScreeningEmailSubject(results), lines.join("\n"));
+  await sendSummaryEmail(buildScreeningEmailSubject(results), lines.join("\n"));
 }
 
 // ── Backend handoff: prepare / resolve / summarize ───────────────
@@ -706,14 +706,8 @@ export async function summarizeScreening(): Promise<void> {
   // runPrepare writes run.json with a ScreeningRunSelection; here it is only read back.
   const selection = ((await readScreeningRunSelection()) ?? undefined) as ScreeningRunSelection | undefined;
 
-  const sent = await sendScreeningSummary(results, unresolved, selection);
-  if (!sent) {
-    // With no email sent (smtp mode without credentials), deleting results.jsonl
-    // would silently lose the summary: it is kept for the Actions relay to
-    // process.
-    console.warn("[screening] Email not sent — results.jsonl kept for the relay.");
-    return;
-  }
+  // It throws if the email does not go out, so results.jsonl is deleted only once the summary is safe.
+  await sendScreeningSummary(results, unresolved, selection);
   await deleteScreeningRunResults();
   console.log(`[screening] Run closed. Interesting: ${results.filter((r) => r.interesting).length}/${results.length}`);
 }
@@ -862,11 +856,11 @@ if (isMain) {
   if (!fn) {
     throw new Error("Usage: weekly-screening.ts [prepare|resolve|summarize]");
   }
-  // Fail fast when delivery is required but not configured, before any API
+  // Fail fast when email cannot go out, before any API
   // spend (the same check the heartbeat runs at startup).
   Promise.resolve()
-    .then(() => {
-      assertMailConfigured();
+    .then(async () => {
+      await assertMailConfigured();
       return fn();
     })
     .catch((err) => {
